@@ -11,5 +11,7 @@ import "time"
 type DiagnosticObservation struct {
 	Concept    string
 	Success    bool
+	// ScoreRatio is nil for legacy observations without a valid frozen rubric.
+	ScoreRatio *float64
 	ObservedAt time.Time
 }
