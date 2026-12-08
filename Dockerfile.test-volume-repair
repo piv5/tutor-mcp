@@ -1,0 +1,4 @@
+# Temporary isolated test-volume ownership repair only. Never deploy to production.
+FROM alpine:3.22
+USER 0:0
+CMD ["sh","-c","if [ -d /data/hobby ]; then chown -R 65532:65532 /data/hobby; fi; echo TEST_VOLUME_OWNERSHIP_REPAIRED; sleep 3600"]
