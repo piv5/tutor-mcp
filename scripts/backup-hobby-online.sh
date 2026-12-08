@@ -19,6 +19,18 @@ for cmd in python3 age tar sha256sum mktemp; do
 done
 [[ -f "$source_db" && -f "$source_keys" ]] || { echo "Source database or keys missing" >&2; exit 1; }
 [[ "$recipient" == age1* ]] || { echo "Invalid age recipient" >&2; exit 1; }
+# Fail closed when this SQLite+keys snapshot would omit other profile files.
+# Require both inputs in the same profile directory.
+profile_dir=$(cd -- "$(dirname -- "$source_db")" && pwd -P)
+keys_dir=$(cd -- "$(dirname -- "$source_keys")" && pwd -P)
+[[ "$profile_dir" == "$keys_dir" && "$(basename -- "$source_keys")" == "keys.json" ]] || {
+  echo "SQLite database and keys.json must share one profile directory" >&2
+  exit 1
+}
+python3 "$script_dir/audit-hobby-profile.py" "$profile_dir" --strict-online || {
+  echo "Refusing incomplete online profile backup" >&2
+  exit 1
+}
 mkdir -p "$output_dir"
 output_dir=$(cd "$output_dir" && pwd)
 staging=$(mktemp -d)
