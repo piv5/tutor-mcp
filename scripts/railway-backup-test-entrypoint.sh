@@ -13,5 +13,10 @@ if [[ ! -f "$profile/keys.json" ]]; then
   rm -f /tmp/tutor-init.log
   echo "Initialized disposable Tutor Hobby profile"
 fi
-/usr/local/bin/railway-backup-smoke
+if [[ ! -f /data/.github-backup-smoke-passed ]]; then
+  /usr/local/bin/railway-backup-smoke
+  touch /data/.github-backup-smoke-passed
+else
+  echo "GITHUB_BACKUP_SMOKE_ALREADY_PASSED: skipping repeat upload"
+fi
 exec /usr/local/bin/tutor-mcp --profile hobby --data-dir "$profile"
