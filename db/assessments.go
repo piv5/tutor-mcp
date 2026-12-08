@@ -525,3 +525,14 @@ func (s *Store) HasHumanReviewedEvaluationInDomain(ctx context.Context, learnerI
 type assessmentScanner interface {
 	Scan(dest ...any) error
 }
+
+// PendingAssessmentIDs returns at most two current, unresolved attempts in the
+// authenticated learner's active session. Two results mean recovery is ambiguous.
+func (s *Store) PendingAssessmentIDs(ctx context.Context, learnerID, domainID, sessionID string, version int) ([]string, error) {
+ rows, err := s.query(ctx, `SELECT id FROM assessment_attempts WHERE learner_id = ? AND domain_id = ? AND session_id = ? AND curriculum_version = ? AND curriculum_invalidated_version = 0 AND status IN ('prepared','submitted') ORDER BY created_at DESC, id LIMIT 2`, learnerID, domainID, sessionID, version)
+ if err != nil { return nil, err }
+ defer rows.Close()
+ var ids []string
+ for rows.Next() { var id string; if err := rows.Scan(&id); err != nil { return nil, err }; ids = append(ids, id) }
+ return ids, rows.Err()
+}
