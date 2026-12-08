@@ -37,4 +37,9 @@ with sqlite3.connect(dbs[0]) as db:
     assert db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
 PY
 echo "BACKUP_SMOKE_PASS: encrypted backup, checksum, decrypt, full-profile restore, SQLite integrity and marker verified"
-echo "BACKUP_SMOKE_SCOPE: disposable profile only; no GitHub upload; no production volume"
+# Only disposable encrypted test profile is uploaded.
+[[ -n "${GITHUB_TOKEN:-}" ]] || { echo "GITHUB_BACKUP_SMOKE_FAIL: token missing" >&2; exit 1; }
+bash /usr/local/bin/upload-encrypted-backup-github piv5/tutor-mcp-backups "$archive" > "$root/upload.log" 2>&1 || { echo "GITHUB_BACKUP_SMOKE_FAIL: upload failed" >&2; exit 1; }
+python3 /usr/local/bin/verify-github-backup.py piv5/tutor-mcp-backups "$(basename "$archive")" > "$root/remote-verify.log" 2>&1 || { echo "GITHUB_BACKUP_SMOKE_FAIL: remote verification failed" >&2; exit 1; }
+echo "GITHUB_BACKUP_SMOKE_PASS: encrypted disposable archive uploaded and remotely verified"
+echo "BACKUP_SMOKE_SCOPE: disposable profile only; encrypted test artifact in private GitHub; no production volume"
