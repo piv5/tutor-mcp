@@ -19,4 +19,8 @@ if [[ ! -f /data/.github-restore-smoke-v2-passed ]]; then
 else
   echo "GITHUB_BACKUP_SMOKE_ALREADY_PASSED: skipping repeat upload"
 fi
+if [[ ! -f /data/.online-smoke-v1-passed ]]; then
+  /usr/local/bin/railway-online-smoke
+  touch /data/.online-smoke-v1-passed
+fi
 exec /usr/local/bin/tutor-mcp --profile hobby --data-dir "$profile"
