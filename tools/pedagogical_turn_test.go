@@ -292,6 +292,9 @@ func TestPedagogicalTurnRecoversUnboundPendingAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids, err = s.PendingAssessmentIDs(ctx, attacker.TenantScope(), domain.ID, session.ID, domain.GraphVersion)
+	if err != nil {
+		t.Fatalf("foreign pending assessment lookup failed: %v", err)
+	}
 	if len(ids) != 0 {
 		t.Fatal("another learner's pending assessment leaked")
 	}
