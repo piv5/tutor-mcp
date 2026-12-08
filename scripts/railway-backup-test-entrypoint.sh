@@ -13,4 +13,5 @@ if [[ ! -f "$profile/keys.json" ]]; then
   rm -f /tmp/tutor-init.log
   echo "Initialized disposable Tutor Hobby profile"
 fi
+/usr/local/bin/railway-backup-smoke
 exec /usr/local/bin/tutor-mcp --profile hobby --data-dir "$profile"
