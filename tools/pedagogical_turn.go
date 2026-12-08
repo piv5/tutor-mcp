@@ -285,7 +285,7 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 			return nil, err
 		}
 		if active != nil && active.DomainID == domain.ID {
-			ids, err := deps.Store.PendingAssessmentIDs(ctx, principal.LearnerID, domain.ID, active.ID, snapshot.Version)
+			ids, err := deps.Store.PendingAssessmentIDs(ctx, principal.TenantScope(), domain.ID, active.ID, snapshot.Version)
 			if err != nil {
 				return nil, err
 			}
