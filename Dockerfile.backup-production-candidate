@@ -17,9 +17,9 @@ COPY scripts/audit-hobby-profile.py /usr/local/bin/audit-hobby-profile.py
 COPY scripts/snapshot-sqlite-online.py /usr/local/bin/snapshot-sqlite-online.py
 COPY scripts/verify-hobby-backup.sh /usr/local/bin/verify-hobby-backup
 COPY scripts/upload-and-verify-hobby-backup.sh /usr/local/bin/upload-and-verify-hobby-backup
-COPY scripts/upload-encrypted-backup-github.sh /usr/local/bin/upload-encrypted-backup-github
+COPY scripts/upload-encrypted-backup-github.sh /usr/local/bin/upload-encrypted-backup-github.sh
 COPY scripts/verify-github-backup.py /usr/local/bin/verify-github-backup.py
-RUN chmod 0755 /usr/local/bin/production-start-with-backup /usr/local/bin/production-backup-once /usr/local/bin/backup-hobby-online /usr/local/bin/verify-hobby-backup /usr/local/bin/upload-and-verify-hobby-backup /usr/local/bin/upload-encrypted-backup-github \
+RUN chmod 0755 /usr/local/bin/production-start-with-backup /usr/local/bin/production-backup-once /usr/local/bin/backup-hobby-online /usr/local/bin/verify-hobby-backup /usr/local/bin/upload-and-verify-hobby-backup /usr/local/bin/upload-encrypted-backup-github.sh \
  && mkdir -p /data && chown 65532:65532 /data
 USER 65532:65532
 ENV HOME=/data
