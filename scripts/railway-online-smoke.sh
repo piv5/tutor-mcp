@@ -46,7 +46,7 @@ for p in sorted(root.rglob("*")):
         elif p.suffix in (".db",".sqlite",".sqlite3"): kind="sqlite"
         elif name.endswith(("-wal","-shm","-journal")): kind="sqlite-sidecar"
         else: kind="other"
-        print("ONLINE_PROFILE_FILE: type="+kind+" depth="+str(len(p.relative_to(root).parts))+" bytes="+str(p.stat().st_size),file=sys.stderr)
+        print("ONLINE_PROFILE_FILE: type="+kind+" depth="+str(len(p.relative_to(root).parts))+" bytes="+str(p.stat().st_size)+( " filename="+name if kind=="other" and p.stat().st_size==0 else ""),file=sys.stderr)
 PY
   grep -E "Profile file count:|Files outside SQLite|REFUSED:|Profile audit failed:|Expected exactly|Source database|SQLite database|Missing dependency|Profile changed|keys.json changed" "$tmp/backup.log" | head -12 >&2 || true
   exit 1
