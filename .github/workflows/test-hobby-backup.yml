@@ -17,6 +17,7 @@ on:
       - 'Dockerfile.backup-prototype'
       - 'scripts/verify-github-backup.py'
       - 'scripts/test-verify-github-backup.py'
+      - 'scripts/upload-and-verify-hobby-backup.sh'
   workflow_dispatch:
 
 permissions:
@@ -35,7 +36,7 @@ jobs:
       - name: Install age
         run: sudo apt-get update && sudo apt-get install -y age
       - name: Syntax check
-        run: bash -n scripts/backup-hobby-offline.sh scripts/verify-hobby-backup.sh scripts/test-hobby-backup-local.sh
+        run: bash -n scripts/backup-hobby-offline.sh scripts/verify-hobby-backup.sh scripts/test-hobby-backup-local.sh scripts/upload-and-verify-hobby-backup.sh
       - name: Remote GitHub backup verification unit tests
         run: python3 scripts/test-verify-github-backup.py -v
       - name: Online SQLite snapshot integration tests
