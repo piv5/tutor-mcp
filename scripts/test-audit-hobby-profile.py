@@ -37,6 +37,15 @@ class AuditTest(unittest.TestCase):
         (self.root / "state.json").write_text("{}")
         self.assertEqual(len(mod.audit(self.root)[1]), 1)
 
+    def test_empty_process_locks_ignored(self):
+        (self.root / "server.lock").touch()
+        (self.root / "startup.lock").touch()
+        self.assertEqual(mod.audit(self.root)[1], [])
+
+    def test_nonempty_process_lock_refused(self):
+        (self.root / "server.lock").write_text("unexpected")
+        self.assertEqual(mod.audit(self.root)[1], ["server.lock"])
+
     def test_symlink_refused(self):
         (self.root / "link").symlink_to(self.root / "keys.json")
         with self.assertRaisesRegex(ValueError, "Symlink"):
