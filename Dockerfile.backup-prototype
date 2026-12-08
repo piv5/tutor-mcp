@@ -15,7 +15,9 @@ COPY scripts/backup-hobby-offline.sh /usr/local/bin/backup-hobby-offline
 COPY scripts/verify-hobby-backup.sh /usr/local/bin/verify-hobby-backup
 RUN chmod 0755 /usr/local/bin/backup-hobby-offline /usr/local/bin/verify-hobby-backup \
     && mkdir -p /data && chown 65532:65532 /data
-USER 65532:65532
+USER 0:0
+# TEST ONLY: Railway mounts a fresh volume owned by root; production must use
+# a properly provisioned volume and non-root application identity.
 ENV HOME=/data
 WORKDIR /data
 ENTRYPOINT ["/usr/local/bin/tutor-mcp"]
