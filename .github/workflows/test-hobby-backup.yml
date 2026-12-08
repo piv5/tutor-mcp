@@ -16,6 +16,7 @@ on:
       - 'scripts/test-hobby-app-restore.sh'
       - 'Dockerfile.backup-prototype'
       - 'Dockerfile.backup-production-candidate'
+      - 'scripts/production-backup-once.sh'
       - 'scripts/verify-github-backup.py'
       - 'scripts/test-verify-github-backup.py'
       - 'scripts/upload-and-verify-hobby-backup.sh'
@@ -39,7 +40,7 @@ jobs:
       - name: Install age
         run: sudo apt-get update && sudo apt-get install -y age
       - name: Syntax check
-        run: bash -n scripts/backup-hobby-offline.sh scripts/verify-hobby-backup.sh scripts/test-hobby-backup-local.sh scripts/upload-and-verify-hobby-backup.sh
+        run: bash -n scripts/production-backup-once.sh scripts/backup-hobby-offline.sh scripts/verify-hobby-backup.sh scripts/test-hobby-backup-local.sh scripts/upload-and-verify-hobby-backup.sh
       - name: Hobby profile coverage gate tests
         run: python3 scripts/test-audit-hobby-profile.py -v
       - name: Remote GitHub backup verification unit tests
@@ -77,6 +78,6 @@ jobs:
         run: docker build -f Dockerfile.backup-production-candidate -t tutor-backup-production-candidate:ci .
       - name: Verify UID and backup tools
         run: |
-          docker run --rm --entrypoint /bin/sh tutor-backup-production-candidate:ci -c 'test "$(id -u)" = 65532 && command -v age && command -v python3 && test -x /usr/local/bin/backup-hobby-online'
+          docker run --rm --entrypoint /bin/sh tutor-backup-production-candidate:ci -c 'test "$(id -u)" = 65532 && command -v age && command -v python3 && test -x /usr/local/bin/backup-hobby-online && test -x /usr/local/bin/production-backup-once'
       - name: Verify Tutor binary starts
         run: docker run --rm tutor-backup-production-candidate:ci --version
