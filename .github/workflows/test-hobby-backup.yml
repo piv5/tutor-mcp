@@ -15,6 +15,7 @@ on:
       - 'scripts/test-hobby-offline-restore.sh'
       - 'scripts/test-hobby-app-restore.sh'
       - 'Dockerfile.backup-prototype'
+      - 'Dockerfile.backup-production-candidate'
       - 'scripts/verify-github-backup.py'
       - 'scripts/test-verify-github-backup.py'
       - 'scripts/upload-and-verify-hobby-backup.sh'
@@ -66,3 +67,16 @@ jobs:
           docker run --rm --entrypoint /bin/sh tutor-backup-prototype:ci -c 'command -v bash && command -v age && command -v tar && command -v curl && command -v python3 && command -v sqlite3 && test -x /usr/local/bin/backup-hobby-offline && test -x /usr/local/bin/verify-hobby-backup'
       - name: Check Tutor binary can execute
         run: docker run --rm tutor-backup-prototype:ci --version
+
+  production-candidate-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build non-root production candidate
+        run: docker build -f Dockerfile.backup-production-candidate -t tutor-backup-production-candidate:ci .
+      - name: Verify UID and backup tools
+        run: |
+          docker run --rm --entrypoint /bin/sh tutor-backup-production-candidate:ci -c 'test "$(id -u)" = 65532 && command -v age && command -v python3 && test -x /usr/local/bin/backup-hobby-online'
+      - name: Verify Tutor binary starts
+        run: docker run --rm tutor-backup-production-candidate:ci --version
