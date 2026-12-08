@@ -277,6 +277,29 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 	out.Provenance.Revision = revision
 	// Load and validate all assessment evidence before any activity mutation.
 	focus, focusSource := "", ""
+	// Recover only within the active session and current owned curriculum.
+	// Unbound clients may lose the attempt ID between voice turns.
+	if in.ConversationID == "" && in.AttemptID == "" {
+		active, err := deps.Store.GetActiveLearningSession(ctx, principal.LearnerID)
+		if err != nil && !errors.Is(err, storeport.ErrNotFound) {
+			return nil, err
+		}
+		if active != nil && active.DomainID == domain.ID {
+			ids, err := deps.Store.PendingAssessmentIDs(ctx, principal.LearnerID, domain.ID, active.ID, snapshot.Version)
+			if err != nil {
+				return nil, err
+			}
+			if len(ids) > 1 {
+				return nil, storeport.Invalid("multiple pending assessments in active session; select an explicit attempt_id: %s", strings.Join(ids, ", "))
+			}
+			if len(ids) == 1 {
+				in.AttemptID = ids[0]
+				if mode == "activity" {
+					return nil, storeport.Invalid("pending assessment %s must be resumed in context mode and resolved before requesting another activity", in.AttemptID)
+				}
+			}
+		}
+	}
 	if in.AttemptID != "" {
 		attempt, err := deps.Store.GetAssessmentAttempt(ctx, principal.LearnerID, in.AttemptID)
 		if err != nil {
