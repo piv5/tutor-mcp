@@ -14,17 +14,17 @@ const BinaryBKTPolicyVersion = "binary-v1"
 // order for a single learner/domain/concept. ScoreRatio must be derived from
 // the frozen rubric, never from an unverified caller's self-assessment.
 type BKTReplayEvent struct {
-	Activity models.ActivityType
-	Success bool
+	Activity       models.ActivityType
+	Success        bool
 	HintsRequested int
-	ScoreRatio *float64
+	ScoreRatio     *float64
 }
 
 // BKTReplayStep preserves the intermediate posterior and transition separately.
 type BKTReplayStep struct {
-	Before float64
-	Posterior float64
-	After float64
+	Before         float64
+	Posterior      float64
+	After          float64
 	PartialApplied bool
 }
 

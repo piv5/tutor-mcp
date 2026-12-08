@@ -4,10 +4,10 @@ import "testing"
 
 func TestMixedAssessmentRecall(t *testing.T) {
 	tests := []struct {
-		name string
+		name  string
 		input interactionInput
-		max float64
-		want bool
+		max   float64
+		want  bool
 	}{
 		{"failed mixed", interactionInput{AssessmentAttemptID: "a", AssessmentScore: 4}, 5, true},
 		{"passed mixed", interactionInput{AssessmentAttemptID: "a", AssessmentScore: 4, Success: true}, 5, true},

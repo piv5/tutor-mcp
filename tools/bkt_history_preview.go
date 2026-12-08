@@ -84,13 +84,13 @@ func previewBKTHistory(ctx context.Context, s store.Store, learnerID, domainID, 
 		return nil, err
 	}
 	return map[string]any{
-		"mode": "read_only_fixed_reference_counterfactual",
-		"interaction_ids": ids,
-		"linked_assessments": linked,
+		"mode":                       "read_only_fixed_reference_counterfactual",
+		"interaction_ids":            ids,
+		"linked_assessments":          linked,
 		"linked_without_score_ratio": missing,
-		"binary": binary,
-		"partial": partial,
-		"initial_mastery": initial.PMastery,
-		"migration_ready": false,
+		"binary":                     binary,
+		"partial":                    partial,
+		"initial_mastery":            initial.PMastery,
+		"migration_ready":            false,
 	}, nil
 }
