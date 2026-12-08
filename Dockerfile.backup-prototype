@@ -18,7 +18,11 @@ COPY scripts/railway-backup-smoke.sh /usr/local/bin/railway-backup-smoke
 COPY scripts/upload-encrypted-backup-github.sh /usr/local/bin/upload-encrypted-backup-github
 COPY scripts/verify-github-backup.py /usr/local/bin/verify-github-backup.py
 COPY scripts/download-github-backup.py /usr/local/bin/download-github-backup.py
-RUN chmod 0755 /usr/local/bin/backup-hobby-offline /usr/local/bin/verify-hobby-backup /usr/local/bin/railway-backup-test-entrypoint /usr/local/bin/railway-backup-smoke /usr/local/bin/upload-encrypted-backup-github \
+COPY scripts/railway-online-smoke.sh /usr/local/bin/railway-online-smoke
+COPY scripts/backup-hobby-online.sh /usr/local/bin/backup-hobby-online
+COPY scripts/audit-hobby-profile.py /usr/local/bin/audit-hobby-profile.py
+COPY scripts/snapshot-sqlite-online.py /usr/local/bin/snapshot-sqlite-online.py
+RUN chmod 0755 /usr/local/bin/backup-hobby-offline /usr/local/bin/verify-hobby-backup /usr/local/bin/railway-backup-test-entrypoint /usr/local/bin/railway-backup-smoke /usr/local/bin/railway-online-smoke /usr/local/bin/backup-hobby-online /usr/local/bin/upload-encrypted-backup-github \
     && mkdir -p /data && chown 65532:65532 /data
 USER 0:0
 # TEST ONLY: Railway mounts a fresh volume owned by root; production must use
