@@ -11,6 +11,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir -p "$tmp/hobby" "$tmp/backups"
 printf '{"test_only":true}\n' > "$tmp/hobby/keys.json"
+mkdir -p "$tmp/hobby/nested"
+printf 'additional profile state\n' > "$tmp/hobby/nested/state.txt"
 python3 - "$tmp/hobby" <<'PY'
 import sqlite3,sys,pathlib
 p=pathlib.Path(sys.argv[1])/"pilot.db"
