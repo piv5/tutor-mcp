@@ -1,0 +1,22 @@
+# EXPERIMENTAL ONLY: backup tooling image for isolated testing.
+# Does not change the production Dockerfile or configure any backup job.
+# The service must not run backup-hobby-offline.sh while it is writing.
+FROM golang:1.26.11 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -tags timetzdata -o /out/tutor-mcp .
+
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates bash age tar coreutils curl python3 sqlite
+COPY --from=build /out/tutor-mcp /usr/local/bin/tutor-mcp
+COPY scripts/backup-hobby-offline.sh /usr/local/bin/backup-hobby-offline
+COPY scripts/verify-hobby-backup.sh /usr/local/bin/verify-hobby-backup
+RUN chmod 0755 /usr/local/bin/backup-hobby-offline /usr/local/bin/verify-hobby-backup \
+    && mkdir -p /data && chown 65532:65532 /data
+USER 65532:65532
+ENV HOME=/data
+WORKDIR /data
+ENTRYPOINT ["/usr/local/bin/tutor-mcp"]
+CMD ["--profile","hobby","--data-dir","/data/hobby"]
