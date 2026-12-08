@@ -377,6 +377,14 @@ func applyInteraction(
 		}
 		fsrsApplied := priorLastReview.IsZero() || fsrsObservationAt.After(priorLastReview) || fsrsEventProtocol == "legacy_grading_time"
 		fsrsSkipReason := ""
+		observation["fsrs_observation_policy"] = fsrsAssessmentPolicyVersion
+		if fsrsApplied && mixedAssessmentRecall(input, attemptMaxTotal) {
+			// A concept-level aggregate does not establish a successful
+			// recall or a lapse of a particular memory. Keep the existing
+			// card and its due date; BKT still consumes the score.
+			fsrsApplied = false
+			fsrsSkipReason = "mixed_assessment_recall"
+		}
 		if fsrsApplied && failedColdDiagnostic(priorCardState, input) {
 			// A cold diagnostic that fails measures prior knowledge; it does
 			// not create a memory to schedule. Creating a card here made the
@@ -472,6 +480,18 @@ func applyInteraction(
 	}
 
 	return resultCS, resultMeta, nil
+}
+
+// fsrsAssessmentPolicyVersion identifies the conservative aggregate-score
+// adapter. FSRS-5 equations and binary review behavior remain unchanged.
+const fsrsAssessmentPolicyVersion = "mixed-assessment-skip-v1"
+
+// mixedAssessmentRecall is deliberately independent of the passing threshold.
+// Only a linked, validated rubric can establish mixed evidence. An assisted
+// response retains the existing rating policy rather than claiming recall.
+func mixedAssessmentRecall(input interactionInput, maxTotal float64) bool {
+	return input.AssessmentAttemptID != "" && input.HintsRequested == 0 &&
+		maxTotal > 0 && input.AssessmentScore > 0 && input.AssessmentScore < maxTotal
 }
 
 // fsrsNearThresholdMargin is the fraction of the rubric maximum above the
