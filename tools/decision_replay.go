@@ -22,7 +22,7 @@ type GetDecisionReplaySummaryParams struct {
 	DomainID   string `json:"domain_id,omitempty" jsonschema:"domain ID (optional; ownership is enforced when provided)"`
 	Concept    string `json:"concept,omitempty" jsonschema:"filter by concept (optional)"`
 	Limit      int    `json:"limit,omitempty" jsonschema:"maximum snapshots to replay (optional; default 100, max 500)"`
-	CompareBKT bool `json:"compare_bkt,omitempty" jsonschema:"compare fixed-reference BKT policies for an explicit domain and concept without writing state"`
+	CompareBKT bool   `json:"compare_bkt,omitempty" jsonschema:"compare fixed-reference BKT policies for an explicit domain and concept without writing state"`
 }
 
 func registerGetDecisionReplaySummary(server *mcp.Server, deps *Deps) {

@@ -86,7 +86,7 @@ func previewBKTHistory(ctx context.Context, s store.Store, learnerID, domainID, 
 	return map[string]any{
 		"mode":                       "read_only_fixed_reference_counterfactual",
 		"interaction_ids":            ids,
-		"linked_assessments":          linked,
+		"linked_assessments":         linked,
 		"linked_without_score_ratio": missing,
 		"binary":                     binary,
 		"partial":                    partial,
