@@ -13,7 +13,7 @@ trap cleanup EXIT
 for cmd in go age age-keygen curl python3; do command -v "$cmd" >/dev/null || exit 1; done
 mkdir -p "$tmp/original" "$tmp/backup" "$tmp/restored"
 (cd "$root" && go build -o "$tmp/tutor-mcp" .)
-"$tmp/tutor-mcp" init --profile hobby --data-dir "$tmp/original/hobby" --public-url http://127.0.0.1:39173 > "$tmp/init.log" 2>&1 || {
+"$tmp/tutor-mcp" init --profile hobby --data-dir "$tmp/original/hobby" --public-url https://tutor.example.org > "$tmp/init.log" 2>&1 || {
   echo "Tutor init failed; diagnostic error categories:" >&2
   python3 - "$tmp/init.log" <<'PY'
 import pathlib, re, sys
