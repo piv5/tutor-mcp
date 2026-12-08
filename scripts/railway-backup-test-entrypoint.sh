@@ -13,7 +13,7 @@ if [[ ! -f "$profile/keys.json" ]]; then
   rm -f /tmp/tutor-init.log
   echo "Initialized disposable Tutor Hobby profile"
 fi
-if [[ ! -f /data/.github-backup-smoke-passed ]]; then
+if [[ ! -f /data/.github-restore-smoke-v2-passed ]]; then
   /usr/local/bin/railway-backup-smoke
   touch /data/.github-backup-smoke-passed
 else
