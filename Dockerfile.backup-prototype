@@ -13,12 +13,12 @@ RUN apk add --no-cache ca-certificates bash age tar coreutils curl python3 sqlit
 COPY --from=build /out/tutor-mcp /usr/local/bin/tutor-mcp
 COPY scripts/backup-hobby-offline.sh /usr/local/bin/backup-hobby-offline
 COPY scripts/verify-hobby-backup.sh /usr/local/bin/verify-hobby-backup
-RUN chmod 0755 /usr/local/bin/backup-hobby-offline /usr/local/bin/verify-hobby-backup \
+COPY scripts/railway-backup-test-entrypoint.sh /usr/local/bin/railway-backup-test-entrypoint
+RUN chmod 0755 /usr/local/bin/backup-hobby-offline /usr/local/bin/verify-hobby-backup /usr/local/bin/railway-backup-test-entrypoint \
     && mkdir -p /data && chown 65532:65532 /data
 USER 0:0
 # TEST ONLY: Railway mounts a fresh volume owned by root; production must use
 # a properly provisioned volume and non-root application identity.
 ENV HOME=/data
 WORKDIR /data
-ENTRYPOINT ["/usr/local/bin/tutor-mcp"]
-CMD ["--profile","hobby","--data-dir","/data/hobby"]
+ENTRYPOINT ["/usr/local/bin/railway-backup-test-entrypoint"]
