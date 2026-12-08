@@ -17,8 +17,10 @@ mkdir -p "$tmp/original" "$tmp/backup" "$tmp/restored"
   echo "Tutor init failed; diagnostic error categories:" >&2
   python3 - "$tmp/init.log" <<'PY'
 import pathlib, re, sys
-for line in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
-    if re.search(r"error|invalid|missing|required|usage|failed|flag", line, re.I):
+lines=pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
+print(f"init output: {len(lines)} lines")
+for line in lines:
+    if re.search(r"error|invalid|missing|required|usage|failed|flag|profile|directory|command|initialized", line, re.I):
         line = re.sub(r"https?://\\S+", "[URL]", line)
         line = re.sub(r"(?i)(token|secret|password|invitation|key)\\s*[:=]\\s*\\S+", r"\\1=[REDACTED]", line)
         print(line[:220])
