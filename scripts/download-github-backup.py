@@ -4,7 +4,11 @@ import hashlib
 import pathlib
 import re
 import sys
-from verify_github_backup import get_json, read_contents
+import importlib.util
+spec = importlib.util.spec_from_file_location('backup_verifier', pathlib.Path(__file__).with_name('verify-github-backup.py'))
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+get_json, read_contents = module.get_json, module.read_contents
 
 def main():
     if len(sys.argv) != 4:
