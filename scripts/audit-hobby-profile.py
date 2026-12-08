@@ -10,6 +10,7 @@ import pathlib
 import sys
 
 SQLITE_SUFFIXES = {".db", ".sqlite", ".sqlite3"}
+EPHEMERAL_LOCKS = {"server.lock", "startup.lock"}
 
 
 def audit(root: pathlib.Path):
@@ -45,6 +46,7 @@ def audit(root: pathlib.Path):
         name for name in entries
         if name != "keys.json"
         and name not in databases
+        and not (name in EPHEMERAL_LOCKS and len(pathlib.Path(name).parts) == 1 and (root / name).is_file() and (root / name).stat().st_size == 0)
         and not any(name == db + suffix for db in databases for suffix in ("-wal", "-shm", "-journal"))
     ]
     if keys != 1 or len(databases) != 1:
