@@ -283,6 +283,21 @@ func TestPedagogicalTurnRecoversUnboundPendingAttempt(t *testing.T) {
 		}
 	}
 	makeAttempt("voice-pending-1")
+	ids, err := s.PendingAssessmentIDs(ctx, p.TenantScope(), domain.ID, session.ID, domain.GraphVersion)
+	if err != nil || !reflect.DeepEqual(ids, []string{"voice-pending-1"}) {
+		t.Fatalf("owned pending assessment lookup failed: %v, %v", ids, err)
+	}
+	attacker, err := s.GetPrincipalForLearner(ctx, "L_attacker", []string{models.OAuthScopeLearner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err = s.PendingAssessmentIDs(ctx, attacker.TenantScope(), domain.ID, session.ID, domain.GraphVersion)
+	if len(ids) != 0 {
+		t.Fatal("another learner's pending assessment leaked")
+	}
+	if _, err := s.PendingAssessmentIDs(ctx, models.TenantScope{}, domain.ID, session.ID, domain.GraphVersion); err == nil {
+		t.Fatal("missing tenant scope accepted")
+	}
 	out, err := preparePedagogicalTurn(ctx, deps, PreparePedagogicalTurnParams{DomainID: domain.ID})
 	if err != nil {
 		t.Fatal(err)
