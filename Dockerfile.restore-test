@@ -1,0 +1,9 @@
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates bash age tar coreutils python3 sqlite
+COPY scripts/verify-hobby-backup.sh /usr/local/bin/verify-hobby-backup
+COPY scripts/download-github-backup.py /usr/local/bin/download-github-backup.py
+COPY scripts/verify-github-backup.py /usr/local/bin/verify-github-backup.py
+COPY scripts/restore-test-once.sh /usr/local/bin/restore-test-once
+RUN chmod 0755 /usr/local/bin/verify-hobby-backup /usr/local/bin/restore-test-once
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/restore-test-once"]
