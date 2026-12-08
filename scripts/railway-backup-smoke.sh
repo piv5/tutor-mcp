@@ -42,4 +42,19 @@ echo "BACKUP_SMOKE_PASS: encrypted backup, checksum, decrypt, full-profile resto
 bash /usr/local/bin/upload-encrypted-backup-github piv5/tutor-mcp-backups "$archive" > "$root/upload.log" 2>&1 || { echo "GITHUB_BACKUP_SMOKE_FAIL: upload failed" >&2; exit 1; }
 python3 /usr/local/bin/verify-github-backup.py piv5/tutor-mcp-backups "$(basename "$archive")" > "$root/remote-verify.log" 2>&1 || { echo "GITHUB_BACKUP_SMOKE_FAIL: remote verification failed" >&2; exit 1; }
 echo "GITHUB_BACKUP_SMOKE_PASS: encrypted disposable archive uploaded and remotely verified"
+mkdir -p "$root/download" "$root/remote-restored"
+python3 /usr/local/bin/download-github-backup.py piv5/tutor-mcp-backups "$(basename "$archive")" "$root/download" > "$root/download.log" 2>&1 || { echo "GITHUB_RESTORE_FAIL: remote download failed" >&2; exit 1; }
+remote_archive="$root/download/$(basename "$archive")"
+age -d -i "$root/identity.txt" "$remote_archive" | tar -xf - -C "$root/remote-restored" --no-same-owner --no-same-permissions
+python3 - "$root/remote-restored/hobby" <<'PY'
+import pathlib,sqlite3,sys
+p=pathlib.Path(sys.argv[1])
+assert (p/"keys.json").is_file()
+dbs=[x for x in p.rglob("*") if x.is_file() and x.suffix in (".db",".sqlite",".sqlite3")]
+assert len(dbs)==1
+with sqlite3.connect(dbs[0]) as db:
+    assert db.execute("SELECT value FROM backup_smoke_marker").fetchone()==("spanish-a1-test-only",)
+    assert db.execute("PRAGMA integrity_check").fetchone()[0]=="ok"
+PY
+echo "GITHUB_RESTORE_PASS: downloaded archive decrypted and restored with intact marker"
 echo "BACKUP_SMOKE_SCOPE: disposable profile only; encrypted test artifact in private GitHub; no production volume"
