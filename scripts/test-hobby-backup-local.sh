@@ -27,5 +27,26 @@ TUTOR_WRITERS_STOPPED=I_CONFIRMED_ALL_WRITERS_STOPPED \
 archive=$(find "$tmp/backups" -name '*.tar.age' -type f -print -quit)
 [[ -n "$archive" ]] || { echo "Backup not created" >&2; exit 1; }
 bash "$root/scripts/verify-hobby-backup.sh" "$archive" "$tmp/identity.txt"
+
+# Negative tests: backup must fail unless writers were explicitly stopped.
+if env -u TUTOR_WRITERS_STOPPED bash "$root/scripts/backup-hobby-offline.sh" "$tmp/hobby" "$tmp/backups" "$recipient" > "$tmp/negative.log" 2>&1; then
+  echo "FAIL: backup allowed without stopped-writer confirmation" >&2
+  exit 1
+fi
+# Negative tests: a wrong identity must not decrypt the backup.
+age-keygen -o "$tmp/wrong-identity.txt" > "$tmp/wrong-keygen.log" 2>&1
+if bash "$root/scripts/verify-hobby-backup.sh" "$archive" "$tmp/wrong-identity.txt" > "$tmp/negative.log" 2>&1; then
+  echo "FAIL: verification accepted an incorrect identity" >&2
+  exit 1
+fi
+# Negative tests: tampered ciphertext must fail checksum validation.
+cp "$archive" "$tmp/backups/tampered.tar.age"
+cp "$archive.sha256" "$tmp/backups/tampered.tar.age.sha256"
+printf 'corruption' >> "$tmp/backups/tampered.tar.age"
+if bash "$root/scripts/verify-hobby-backup.sh" "$tmp/backups/tampered.tar.age" "$tmp/identity.txt" > "$tmp/negative.log" 2>&1; then
+  echo "FAIL: verification accepted corrupted ciphertext" >&2
+  exit 1
+fi
+echo "PASS: safety negative tests"
 echo "PASS: encrypted backup and isolated SQLite integrity test"
 echo "NOT TESTED: GitHub upload, Railway access, full application restore"
