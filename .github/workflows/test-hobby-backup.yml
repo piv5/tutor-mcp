@@ -14,6 +14,7 @@ on:
       - 'scripts/test-hobby-online-backup.sh'
       - 'scripts/test-hobby-offline-restore.sh'
       - 'scripts/test-hobby-app-restore.sh'
+      - 'Dockerfile.backup-prototype'
   workflow_dispatch:
 
 permissions:
@@ -43,3 +44,16 @@ jobs:
         run: bash scripts/test-hobby-app-restore.sh
       - name: Disposable encrypted backup and restore test
         run: bash scripts/test-hobby-backup-local.sh
+
+  backup-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated backup prototype image
+        run: docker build -f Dockerfile.backup-prototype -t tutor-backup-prototype:ci .
+      - name: Check backup tooling is present
+        run: |
+          docker run --rm --entrypoint /bin/sh tutor-backup-prototype:ci -c 'command -v bash && command -v age && command -v tar && command -v curl && command -v python3 && command -v sqlite3 && test -x /usr/local/bin/backup-hobby-offline && test -x /usr/local/bin/verify-hobby-backup'
+      - name: Check Tutor binary can execute
+        run: docker run --rm tutor-backup-prototype:ci --version
