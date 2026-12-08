@@ -1,0 +1,27 @@
+name: Test hobby backup prototype
+
+on:
+  push:
+    branches: [feature/backup-export]
+    paths:
+      - 'scripts/backup-hobby-offline.sh'
+      - 'scripts/verify-hobby-backup.sh'
+      - 'scripts/test-hobby-backup-local.sh'
+      - '.github/workflows/test-hobby-backup.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install age
+        run: sudo apt-get update && sudo apt-get install -y age
+      - name: Syntax check
+        run: bash -n scripts/backup-hobby-offline.sh scripts/verify-hobby-backup.sh scripts/test-hobby-backup-local.sh
+      - name: Disposable encrypted backup and restore test
+        run: bash scripts/test-hobby-backup-local.sh
