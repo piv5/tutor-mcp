@@ -20,7 +20,7 @@ import pathlib, re, sys
 lines=pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines()
 print(f"init output: {len(lines)} lines")
 for line in lines:
-    if re.search(r"error|invalid|missing|required|usage|failed|flag|profile|directory|command|initialized", line, re.I):
+    if True:
         line = re.sub(r"https?://\\S+", "[URL]", line)
         line = re.sub(r"(?i)(token|secret|password|invitation|key)\\s*[:=]\\s*\\S+", r"\\1=[REDACTED]", line)
         print(line[:220])
