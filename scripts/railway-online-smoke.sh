@@ -36,6 +36,18 @@ age-keygen -o "$tmp/identity" > "$tmp/age.log" 2>&1
 recipient=$(age-keygen -y "$tmp/identity")
 bash /usr/local/bin/backup-hobby-online "$db" "$tmp/profile/hobby/keys.json" "$tmp/backup" "$recipient" > "$tmp/backup.log" 2>&1 || {
   echo "ONLINE_SMOKE_REFUSED: profile audit or snapshot failed; no unsafe backup accepted" >&2
+  python3 - "$tmp/profile/hobby" <<'PY'
+import pathlib,sys
+root=pathlib.Path(sys.argv[1])
+for p in sorted(root.rglob("*")):
+    if p.is_file():
+        name=p.name
+        if name=="keys.json": kind="keys"
+        elif p.suffix in (".db",".sqlite",".sqlite3"): kind="sqlite"
+        elif name.endswith(("-wal","-shm","-journal")): kind="sqlite-sidecar"
+        else: kind="other"
+        print("ONLINE_PROFILE_FILE: type="+kind+" depth="+str(len(p.relative_to(root).parts))+" bytes="+str(p.stat().st_size),file=sys.stderr)
+PY
   grep -E "Profile file count:|Files outside SQLite|REFUSED:|Profile audit failed:|Expected exactly|Source database|SQLite database|Missing dependency|Profile changed|keys.json changed" "$tmp/backup.log" | head -12 >&2 || true
   exit 1
 }
