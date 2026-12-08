@@ -18,6 +18,8 @@ on:
       - 'scripts/verify-github-backup.py'
       - 'scripts/test-verify-github-backup.py'
       - 'scripts/upload-and-verify-hobby-backup.sh'
+      - 'scripts/audit-hobby-profile.py'
+      - 'scripts/test-audit-hobby-profile.py'
   workflow_dispatch:
 
 permissions:
@@ -37,6 +39,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y age
       - name: Syntax check
         run: bash -n scripts/backup-hobby-offline.sh scripts/verify-hobby-backup.sh scripts/test-hobby-backup-local.sh scripts/upload-and-verify-hobby-backup.sh
+      - name: Hobby profile coverage gate tests
+        run: python3 scripts/test-audit-hobby-profile.py -v
       - name: Remote GitHub backup verification unit tests
         run: python3 scripts/test-verify-github-backup.py -v
       - name: Online SQLite snapshot integration tests
