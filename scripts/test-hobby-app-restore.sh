@@ -14,7 +14,16 @@ for cmd in go age age-keygen curl python3; do command -v "$cmd" >/dev/null || ex
 mkdir -p "$tmp/original" "$tmp/backup" "$tmp/restored"
 (cd "$root" && go build -o "$tmp/tutor-mcp" .)
 "$tmp/tutor-mcp" init --profile hobby --data-dir "$tmp/original/hobby" --public-url http://127.0.0.1:39173 > "$tmp/init.log" 2>&1 || {
-  echo "Tutor init failed (log redacted; inspect CI securely)" >&2; exit 1;
+  echo "Tutor init failed; diagnostic error categories:" >&2
+  python3 - "$tmp/init.log" <<'PY'
+import pathlib, re, sys
+for line in pathlib.Path(sys.argv[1]).read_text(errors="replace").splitlines():
+    if re.search(r"error|invalid|missing|required|usage|failed|flag", line, re.I):
+        line = re.sub(r"https?://\\S+", "[URL]", line)
+        line = re.sub(r"(?i)(token|secret|password|invitation|key)\\s*[:=]\\s*\\S+", r"\\1=[REDACTED]", line)
+        print(line[:220])
+PY
+  exit 1;
 }
 [[ -f "$tmp/original/hobby/keys.json" ]] || { echo "Tutor did not create keys.json" >&2; exit 1; }
 age-keygen -o "$tmp/identity.txt" > /dev/null 2>&1
