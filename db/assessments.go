@@ -528,19 +528,37 @@ type assessmentScanner interface {
 
 // PendingAssessmentIDs returns at most two current, unresolved attempts in the
 // authenticated learner's active session. Two results mean recovery is ambiguous.
-func (s *Store) PendingAssessmentIDs(ctx context.Context, learnerID, domainID, sessionID string, version int) ([]string, error) {
-	rows, err := s.query(ctx, `SELECT id FROM assessment_attempts WHERE learner_id = ? AND domain_id = ? AND session_id = ? AND curriculum_version = ? AND curriculum_invalidated_version = 0 AND status IN ('prepared','submitted') ORDER BY created_at DESC, id LIMIT 2`, learnerID, domainID, sessionID, version)
+func (s *Store) PendingAssessmentIDs(ctx context.Context, scope models.TenantScope, domainID, sessionID string, version int) ([]string, error) {
+	if err := scope.Validate(); err != nil {
+		return nil, err
+	}
+	if scope.LearnerID == "" || domainID == "" || sessionID == "" || version < 1 {
+		return nil, fmt.Errorf("pending assessment lookup: learner, domain, session and version required")
+	}
+	var ids []string
+	err := s.withPedagogicalScope(ctx, scope, func(txCtx context.Context, txs *Store) error {
+		rows, err := txs.query(txCtx, `SELECT a.id FROM assessment_attempts a
+		 JOIN domains d ON d.id = a.domain_id AND d.learner_id = a.learner_id AND d.tenant_id = a.tenant_id
+		 JOIN learning_sessions ls ON ls.id = a.session_id AND ls.domain_id = d.id AND ls.learner_id = d.learner_id AND ls.tenant_id = d.tenant_id
+		 WHERE a.tenant_id = ? AND a.learner_id = ? AND a.domain_id = ? AND a.session_id = ?
+		   AND a.curriculum_version = ? AND d.graph_version = ? AND d.archived = 0 AND d.deleted_at IS NULL
+		   AND a.curriculum_invalidated_version = 0 AND a.status IN ('prepared','submitted')
+		 ORDER BY a.created_at DESC, a.id LIMIT 2`, scope.TenantID, scope.LearnerID, domainID, sessionID, version, version)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+	return ids, nil
 }
