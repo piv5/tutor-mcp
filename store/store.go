@@ -352,6 +352,7 @@ type AssessmentStore interface {
 	// scope's learner for one domain, newest first.
 	ListRecentPedagogicalDecisions(ctx context.Context, scope models.TenantScope, domainID string, limit int) ([]*models.PedagogicalDecision, error)
 	CreateAssessmentAttempt(ctx context.Context, attempt *models.AssessmentAttempt) error
+	PendingAssessmentIDs(ctx context.Context, learnerID, domainID, sessionID string, version int) ([]string, error)
 	GetAssessmentAttempt(ctx context.Context, learnerID, attemptID string) (*models.AssessmentAttempt, error)
 	GetAssessmentAttemptForUpdate(ctx context.Context, learnerID, attemptID string) (*models.AssessmentAttempt, error)
 	SubmitAssessmentAttempt(ctx context.Context, learnerID, attemptID, responseText, responseHash string, now time.Time) error
