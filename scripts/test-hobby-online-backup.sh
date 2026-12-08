@@ -22,3 +22,15 @@ archive=$(find "$tmp/backup" -name '*.tar.age' -print -quit)
 bash "$root/scripts/verify-hobby-backup.sh" "$archive" "$tmp/identity.txt"
 echo "PASS: online SQLite and keys snapshot encrypted and verified"
 echo "NOT TESTED: real Tutor MCP profile, production upload, complete restore"
+
+# Negative test: an extra learner file must make the online snapshot refuse.
+mkdir -p "$tmp/profile/learners"
+printf '{"test_only":true}\n' > "$tmp/profile/learners/learner-state.json"
+before=$(find "$tmp/backup" -name '*.tar.age' | wc -l)
+if bash "$root/scripts/backup-hobby-online.sh" "$tmp/profile/pilot.sqlite" "$tmp/profile/keys.json" "$tmp/backup" "$recipient" > "$tmp/rejected.log" 2>&1; then
+  echo "FAIL: online snapshot accepted an incomplete profile" >&2
+  exit 1
+fi
+after=$(find "$tmp/backup" -name '*.tar.age' | wc -l)
+[[ "$before" -eq "$after" ]] || { echo "FAIL: rejected backup left an archive" >&2; exit 1; }
+echo "PASS: online snapshot refuses additional learner files"
