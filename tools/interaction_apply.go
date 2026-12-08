@@ -213,7 +213,14 @@ func applyInteraction(
 			PGuess:   priorPGuess,
 		}
 		bktMode := engine.BKTUpdateModeForActivity(models.ActivityType(input.ActivityType))
-		bktResult := updateBKTWithFixedParameters(bktState, bktMode, input.Success, input.HintsRequested)
+		var normalizedAssessmentScore *float64
+		if input.AssessmentAttemptID != "" && attemptMaxTotal > 0 {
+			score := input.AssessmentScore / attemptMaxTotal
+			if score >= 0 && score <= 1 {
+				normalizedAssessmentScore = &score
+			}
+		}
+		bktResult, partialApplied := updateBKTWithAssessmentScore(bktState, bktMode, input.Success, input.HintsRequested, normalizedAssessmentScore)
 		bktState = bktResult.State
 		slipUsed := bktResult.Params.PSlip
 		guessUsed := bktResult.Params.PGuess
@@ -234,6 +241,13 @@ func applyInteraction(
 			"bkt_individualized_profile": individualBKTProfileSnapshot(algorithms.IndividualBKTProfile{}),
 			"bkt_individualized_params":  individualBKTParamsSnapshot(bktResult.Params),
 		})
+		if partialApplied {
+			observation["bkt_observation_policy"] = algorithms.PartialBKTPolicyVersion
+			observation["bkt_normalized_score"] = *normalizedAssessmentScore
+			observation["bkt_effective_weight"] = 1.0
+		} else {
+			observation["bkt_observation_policy"] = "binary-v1"
+		}
 		if collective != nil {
 			observation = mergeObservation(observation, map[string]any{"bkt_collective_weights": collective})
 		}
