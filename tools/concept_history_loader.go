@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"time"
 
 	"tutor-mcp/algorithms"
@@ -13,7 +12,7 @@ import (
 	"tutor-mcp/store"
 )
 
-const conceptReplayHistoryLimit = 500
+const conceptReplayPageSize = 500
 
 // replaySnapshotEvidence is the subset of immutable runtime audit fields
 // required to replay a cognitive observation with its recorded parameters.
@@ -26,54 +25,79 @@ type replaySnapshotEvidence struct {
 }
 
 // loadConceptReplayEvents must run in a caller-authorized tenant read
-// transaction. It rejects incomplete histories rather than silently using
-// the most recent 500 snapshots as if they were the complete history.
+// transaction. It reads all pages and rejects incomplete histories.
 func loadConceptReplayEvents(ctx context.Context, s store.Store, learnerID, domainID, concept string) ([]conceptReplayEvent, error) {
 	if learnerID == "" || domainID == "" || concept == "" {
 		return nil, fmt.Errorf("explicit learner, domain and concept required")
 	}
-	rows, err := s.GetInteractionsSinceInDomain(ctx, learnerID, domainID, time.Unix(0, 0).UTC())
-	if err != nil {
-		return nil, err
+	reader, ok := s.(store.ReplayHistoryReader)
+	if !ok {
+		return nil, fmt.Errorf("store does not support paginated replay history")
 	}
 	var selected []*models.Interaction
-	for _, row := range rows {
-		if row == nil || row.LearnerID != learnerID || row.DomainID != domainID {
-			return nil, fmt.Errorf("interaction scope mismatch")
+	var afterTime time.Time
+	var afterID int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		if row.Concept == concept && isCognitiveEvidenceActivity(row.ActivityType) {
-			selected = append(selected, row)
+		rows, err := reader.ListReplayInteractions(ctx, learnerID, domainID, concept, afterTime, afterID, conceptReplayPageSize)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) > conceptReplayPageSize {
+			return nil, fmt.Errorf("oversized interaction page")
+		}
+		for _, row := range rows {
+			if row == nil || row.LearnerID != learnerID || row.DomainID != domainID || row.Concept != concept {
+				return nil, fmt.Errorf("interaction scope mismatch")
+			}
+			if !replayCursorAdvances(afterTime, afterID, row.CreatedAt, row.ID) {
+				return nil, fmt.Errorf("interaction cursor did not advance")
+			}
+			afterTime, afterID = row.CreatedAt, row.ID
+			if isCognitiveEvidenceActivity(row.ActivityType) {
+				selected = append(selected, row)
+			}
+		}
+		if len(rows) < conceptReplayPageSize {
+			break
 		}
 	}
-	if len(selected) >= conceptReplayHistoryLimit {
-		return nil, fmt.Errorf("history exceeds bounded preview capacity")
-	}
-	snapshots, err := s.GetPedagogicalSnapshots(ctx, learnerID, domainID, concept, conceptReplayHistoryLimit)
-	if err != nil {
-		return nil, err
-	}
-	if len(snapshots) >= conceptReplayHistoryLimit {
-		return nil, fmt.Errorf("snapshot history may be truncated")
-	}
-	byID := make(map[int64]*models.PedagogicalSnapshot, len(snapshots))
-	for _, snapshot := range snapshots {
-		if snapshot == nil || snapshot.LearnerID != learnerID || snapshot.DomainID != domainID || snapshot.Concept != concept {
-			return nil, fmt.Errorf("snapshot scope mismatch")
+
+	byID := make(map[int64]*models.PedagogicalSnapshot)
+	afterTime, afterID = time.Time{}, 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		if snapshot.CurriculumInvalidatedVersion != 0 {
-			continue
+		snapshots, err := reader.ListReplaySnapshots(ctx, learnerID, domainID, concept, afterTime, afterID, conceptReplayPageSize)
+		if err != nil {
+			return nil, err
 		}
-		if byID[snapshot.InteractionID] != nil {
-			return nil, fmt.Errorf("duplicate historical snapshot")
+		if len(snapshots) > conceptReplayPageSize {
+			return nil, fmt.Errorf("oversized snapshot page")
 		}
-		byID[snapshot.InteractionID] = snapshot
+		for _, snapshot := range snapshots {
+			if snapshot == nil || snapshot.LearnerID != learnerID || snapshot.DomainID != domainID || snapshot.Concept != concept {
+				return nil, fmt.Errorf("snapshot scope mismatch")
+			}
+			if !replayCursorAdvances(afterTime, afterID, snapshot.CreatedAt, snapshot.ID) {
+				return nil, fmt.Errorf("snapshot cursor did not advance")
+			}
+			afterTime, afterID = snapshot.CreatedAt, snapshot.ID
+			if snapshot.CurriculumInvalidatedVersion != 0 {
+				continue
+			}
+			if byID[snapshot.InteractionID] != nil {
+				return nil, fmt.Errorf("duplicate historical snapshot")
+			}
+			byID[snapshot.InteractionID] = snapshot
+		}
+		if len(snapshots) < conceptReplayPageSize {
+			break
+		}
 	}
-	sort.Slice(selected, func(i, j int) bool {
-		if selected[i].CreatedAt.Equal(selected[j].CreatedAt) {
-			return selected[i].ID < selected[j].ID
-		}
-		return selected[i].CreatedAt.Before(selected[j].CreatedAt)
-	})
 	events := make([]conceptReplayEvent, 0, len(selected))
 	for _, row := range selected {
 		snapshot := byID[row.ID]
@@ -169,4 +193,9 @@ func initialConceptReplayState(learnerID, domainID, concept string) conceptRepla
 		BKT: algorithms.BKTState{PMastery: cs.PMastery, PLearn: cs.PLearn, PForget: cs.PForget, PSlip: cs.PSlip, PGuess: cs.PGuess},
 		Memory: algorithms.FSRSCard{State: algorithms.CardState(cs.CardState), Stability: cs.Stability, Difficulty: cs.Difficulty},
 	}
+}
+
+// replayCursorAdvances validates the exclusive lexicographic cursor.
+func replayCursorAdvances(previousTime time.Time, previousID int64, nextTime time.Time, nextID int64) bool {
+	return nextID > 0 && !nextTime.IsZero() && (nextTime.After(previousTime) || (nextTime.Equal(previousTime) && nextID > previousID))
 }
