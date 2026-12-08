@@ -48,6 +48,11 @@ cp -- "$source_keys" "$staging/hobby/keys.json"
 key_before=$(sha256sum "$staging/hobby/keys.json" | cut -d' ' -f1)
 python3 "$script_dir/snapshot-sqlite-online.py" \
   --db "$source_db" --keys "$source_keys" --output "$staging/hobby/$(basename "$source_db")"
+# Check again after the snapshot, in case another profile file appeared.
+python3 "$script_dir/audit-hobby-profile.py" "$profile_dir" --strict-online || {
+  echo "Profile changed during snapshot; refusing incomplete backup" >&2
+  exit 1
+}
 key_after=$(sha256sum "$source_keys" | cut -d' ' -f1)
 [[ "$key_before" == "$key_after" ]] || { echo "keys.json changed; refusing backup" >&2; exit 1; }
 # Avoid creating the archive if the destination already exists.
