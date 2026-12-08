@@ -8,6 +8,8 @@ on:
       - 'scripts/verify-hobby-backup.sh'
       - 'scripts/test-hobby-backup-local.sh'
       - '.github/workflows/test-hobby-backup.yml'
+      - 'scripts/snapshot-sqlite-online.py'
+      - 'scripts/test-snapshot-sqlite-online.py'
   workflow_dispatch:
 
 permissions:
@@ -23,5 +25,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y age
       - name: Syntax check
         run: bash -n scripts/backup-hobby-offline.sh scripts/verify-hobby-backup.sh scripts/test-hobby-backup-local.sh
+      - name: Online SQLite snapshot integration tests
+        run: python3 scripts/test-snapshot-sqlite-online.py -v
       - name: Disposable encrypted backup and restore test
         run: bash scripts/test-hobby-backup-local.sh
