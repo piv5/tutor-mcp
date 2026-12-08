@@ -30,19 +30,19 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
-mkdir -p "$staging/profile"
+mkdir -p "$staging/hobby"
 # Capture key bytes first and compare source hashes after snapshot.
-cp -- "$source_keys" "$staging/profile/keys.json"
-key_before=$(sha256sum "$staging/profile/keys.json" | cut -d' ' -f1)
+cp -- "$source_keys" "$staging/hobby/keys.json"
+key_before=$(sha256sum "$staging/hobby/keys.json" | cut -d' ' -f1)
 python3 "$script_dir/snapshot-sqlite-online.py" \
-  --db "$source_db" --keys "$source_keys" --output "$staging/profile/$(basename "$source_db")"
+  --db "$source_db" --keys "$source_keys" --output "$staging/hobby/$(basename "$source_db")"
 key_after=$(sha256sum "$source_keys" | cut -d' ' -f1)
 [[ "$key_before" == "$key_after" ]] || { echo "keys.json changed; refusing backup" >&2; exit 1; }
 # Avoid creating the archive if the destination already exists.
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 archive="$output_dir/hobby-online-$stamp-$$.tar.age"
 [[ ! -e "$archive" ]] || { echo "Archive already exists" >&2; exit 1; }
-tar -C "$staging" -cf - profile | age -r "$recipient" -o "$archive"
+tar -C "$staging" -cf - hobby | age -r "$recipient" -o "$archive"
 sha256sum "$archive" > "$archive.sha256"
 echo "Created encrypted SQLite+keys snapshot: $archive"
 echo "LIMITATION: profile files other than SQLite and keys.json are not included"
