@@ -27,6 +27,8 @@ TUTOR_WRITERS_STOPPED=I_CONFIRMED_ALL_WRITERS_STOPPED \
 archive=$(find "$tmp/backups" -name '*.tar.age' -type f -print -quit)
 [[ -n "$archive" ]] || { echo "Backup not created" >&2; exit 1; }
 bash "$root/scripts/verify-hobby-backup.sh" "$archive" "$tmp/identity.txt"
+# Full offline profile must retain additional files, not just SQLite and keys.
+age -d -i "$tmp/identity.txt" "$archive" | tar -xOf - hobby/nested/state.txt | grep -Fx "additional profile state"
 
 # Negative tests: backup must fail unless writers were explicitly stopped.
 if env -u TUTOR_WRITERS_STOPPED bash "$root/scripts/backup-hobby-offline.sh" "$tmp/hobby" "$tmp/backups" "$recipient" > "$tmp/negative.log" 2>&1; then
