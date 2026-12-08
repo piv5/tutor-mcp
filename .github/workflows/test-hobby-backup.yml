@@ -13,6 +13,7 @@ on:
       - 'scripts/backup-hobby-online.sh'
       - 'scripts/test-hobby-online-backup.sh'
       - 'scripts/test-hobby-offline-restore.sh'
+      - 'scripts/test-hobby-app-restore.sh'
   workflow_dispatch:
 
 permissions:
@@ -24,6 +25,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
       - name: Install age
         run: sudo apt-get update && sudo apt-get install -y age
       - name: Syntax check
@@ -34,5 +39,7 @@ jobs:
         run: bash scripts/test-hobby-online-backup.sh
       - name: Isolated complete profile file restoration test
         run: bash scripts/test-hobby-offline-restore.sh
+      - name: Real Tutor Hobby application restore and readiness test
+        run: bash scripts/test-hobby-app-restore.sh
       - name: Disposable encrypted backup and restore test
         run: bash scripts/test-hobby-backup-local.sh
