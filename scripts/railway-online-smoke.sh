@@ -35,7 +35,9 @@ db=$(find "$tmp/profile/hobby" -maxdepth 1 -type f \( -name '*.db' -o -name '*.s
 age-keygen -o "$tmp/identity" > "$tmp/age.log" 2>&1
 recipient=$(age-keygen -y "$tmp/identity")
 bash /usr/local/bin/backup-hobby-online "$db" "$tmp/profile/hobby/keys.json" "$tmp/backup" "$recipient" > "$tmp/backup.log" 2>&1 || {
-  echo "ONLINE_SMOKE_REFUSED: profile audit or snapshot failed; no unsafe backup accepted" >&2; exit 1
+  echo "ONLINE_SMOKE_REFUSED: profile audit or snapshot failed; no unsafe backup accepted" >&2
+  grep -E "Profile file count:|Files outside SQLite|REFUSED:|Profile audit failed:|Expected exactly|Source database|SQLite database|Missing dependency|Profile changed|keys.json changed" "$tmp/backup.log" | head -12 >&2 || true
+  exit 1
 }
 archive=$(find "$tmp/backup" -name '*.tar.age' -print -quit)
 bash /usr/local/bin/verify-hobby-backup "$archive" "$tmp/identity" > "$tmp/verify.log" 2>&1
