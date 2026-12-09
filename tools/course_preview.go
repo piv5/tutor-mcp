@@ -65,7 +65,7 @@ func previewCourse(ctx context.Context, s store.Store, scope models.TenantScope,
 		if err != nil {
 			return nil, err
 		}
-		if rev == nil || rev.DomainID != domainID || rev.Version != v || rev.CreatedAt.IsZero() || (v > 1 && (rev.ParentVersion != v-1 || !rev.CreatedAt.After(revisions[v-2].CreatedAt))) {
+		if rev == nil || rev.DomainID != domainID || rev.Version != v || rev.CreatedAt.IsZero() || (v > 1 && (rev.ParentVersion != v-1 || !replayTimelineTime(rev.CreatedAt).After(replayTimelineTime(revisions[v-2].CreatedAt)))) {
 			return nil, fmt.Errorf("incomplete curriculum history at version %d", v)
 		}
 		for _, c := range rev.Graph.Concepts {
@@ -87,7 +87,7 @@ func previewCourse(ctx context.Context, s store.Store, scope models.TenantScope,
 				if !ok {
 					return nil, fmt.Errorf("unknown invalidated concept %q", id)
 				}
-				reset := replayReset{At: rev.CreatedAt, Concept: c, Version: v}
+				reset := replayReset{At: replayTimelineTime(rev.CreatedAt), Concept: c, Version: v}
 				resets = append(resets, reset)
 				resetsByConcept[c] = append(resetsByConcept[c], reset)
 			}
@@ -98,7 +98,7 @@ func previewCourse(ctx context.Context, s store.Store, scope models.TenantScope,
 		return nil, fmt.Errorf("current curriculum does not match stored graph")
 	}
 	revisionAt := func(at time.Time) int {
-		return sort.Search(len(revisions), func(i int) bool { return revisions[i].CreatedAt.After(at) })
+		return sort.Search(len(revisions), func(i int) bool { return replayTimelineTime(revisions[i].CreatedAt).After(replayTimelineTime(at)) })
 	}
 	var phases []replayPhaseBoundary
 	for _, entry := range entries {
@@ -191,4 +191,10 @@ func previewCourse(ctx context.Context, s store.Store, scope models.TenantScope,
 	}
 	result.PlanDigest = fmt.Sprintf("%x", sha256.Sum256(raw))
 	return result, nil
+}
+
+// PostgreSQL persists timestamps at microsecond precision, while curriculum
+// JSON retains nanoseconds. Compare boundaries at a common precision.
+func replayTimelineTime(at time.Time) time.Time {
+	return at.UTC().Truncate(time.Microsecond)
 }
