@@ -506,7 +506,7 @@ var dsarErasurePhases = []string{
 	"native_challenges", "native_sessions", "conversation_contexts", "training_proposals", "training_receipts",
 	"concept_bkt_estimates", "collective_weight_applications", "learning_badge_evidence", "learning_badges",
 	"webhook_delivery_transitions", "webhook_push_log", "webhook_message_queue",
-	"narrative_mutations", "narrative_objects", "pedagogical_snapshots",
+	"narrative_mutations", "narrative_objects", "pedagogical_snapshots", "domain_phase_history",
 	"transfer_records", "interactions", "learning_events", "assessment_adjudications", "assessment_reviews", "curriculum_review_opinions", "assessment_attempts", "pedagogical_decisions", "affect_states",
 	"implementation_intentions", "learning_sessions", "concept_states", "learner_concept_states",
 	"calibration_records", "pending_consolidations", "tool_call_idempotency",
@@ -517,7 +517,7 @@ var dsarLearnerTables = map[string]string{
 	"concept_bkt_estimates": "learner_id", "learning_badges": "learner_id", "learning_badge_evidence": "learner_id", "collective_weight_applications": "learner_id",
 	"webhook_delivery_transitions": "learner_id", "webhook_push_log": "learner_id",
 	"webhook_message_queue": "learner_id", "narrative_mutations": "learner_id",
-	"narrative_objects": "learner_id", "pedagogical_snapshots": "learner_id",
+	"narrative_objects": "learner_id", "pedagogical_snapshots": "learner_id", "domain_phase_history": "learner_id",
 	"transfer_records": "learner_id", "interactions": "learner_id",
 	"assessment_reviews":         "learner_id",
 	"assessment_adjudications":   "learner_id",
@@ -579,7 +579,7 @@ func (s *Store) ProcessTenantDSARErasureBatch(ctx context.Context, scope models.
 		// Requests created before the journals existed must also erase their
 		// rows. Append checkpoints without rewriting existing positions;
 		// execution follows the current dependency order, not insertion order.
-		for _, phase := range append([]string{"concept_bkt_estimates", "collective_weight_applications", "learning_badge_evidence", "learning_badges", "pedagogical_decisions", "assessment_reviews", "assessment_adjudications", "learning_events", "curriculum_review_opinions"}, dsarLatePhases...) {
+		for _, phase := range append([]string{"concept_bkt_estimates", "collective_weight_applications", "learning_badge_evidence", "learning_badges", "pedagogical_decisions", "assessment_reviews", "assessment_adjudications", "learning_events", "curriculum_review_opinions", "domain_phase_history"}, dsarLatePhases...) {
 			if _, err := txs.exec(txCtx, `INSERT INTO tenant_dsar_phases
 			(tenant_id, request_id, position, phase, status, affected_rows, updated_at)
 			SELECT ?, ?, COALESCE(MAX(position), -1) + 1, ?, 'pending', 0, ?
@@ -681,7 +681,7 @@ func (s *Store) ProcessTenantDSARErasureBatch(ctx context.Context, scope models.
 					selector = "erasure_row_id"
 				} else if phase == "narrative_mutations" {
 					selector = "(enrollment_id, mutation_id)"
-				} else if phase == "implementation_intentions" || phase == "pedagogical_snapshots" || phase == "learning_sessions" {
+				} else if phase == "implementation_intentions" || phase == "pedagogical_snapshots" || phase == "learning_sessions" || phase == "domain_phase_history" {
 					selector = "id"
 				}
 				projection = selector

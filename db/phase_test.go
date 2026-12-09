@@ -556,3 +556,75 @@ func TestActionHistorySnapshotLookupUsesInteractionIndex(t *testing.T) {
 	}
 	t.Fatalf("snapshot lookup does not use the interaction index: %q", plan)
 }
+
+func TestPhaseJournalAtomicityAndScope(t *testing.T) {
+	s := setupTestDB(t)
+	d := mkDomain(t, s, []string{"A"})
+	scope := models.LegacyPrincipal(d.LearnerID).TenantScope()
+	ctx := t.Context()
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	if err := s.UpdateDomainPhase(ctx, d.ID, models.PhaseDiagnostic, .5, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateDomainPhase(ctx, d.ID, models.PhaseDiagnostic, .5, at); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := errors.New("abort")
+	err := s.WithTx(ctx, func(tx storeport.Store) error {
+		if err := tx.CompareAndSwapDomainPhase(ctx, d.ID, models.PhaseDiagnostic, models.PhaseInstruction, 0, at.Add(time.Second)); err != nil {
+			return err
+		}
+		return sentinel
+	})
+	if !errors.Is(err, sentinel) {
+		t.Fatal(err)
+	}
+	entries, err := s.ListReplayPhases(ctx, scope, d.ID)
+	if err != nil || len(entries) != 2 || entries[0].Phase != models.PhaseInstruction || entries[1].Phase != models.PhaseDiagnostic || entries[1].GraphVersion != 1 || !entries[1].At.Equal(at) {
+		t.Fatalf("journal=%v err=%v", entries, err)
+	}
+	scope.TenantID = "another-tenant"
+	entries, err = s.ListReplayPhases(ctx, scope, d.ID)
+	if err != nil || len(entries) != 0 {
+		t.Fatal(entries, err)
+	}
+}
+
+func TestPhaseJournalRejectsEditsAndInvalidatesReplayAfterDeletion(t *testing.T) {
+	s := setupTestDB(t)
+	ctx := t.Context()
+	d := mkDomain(t, s, []string{"A"})
+	other := mkDomain(t, s, []string{"B"})
+	scope := models.LegacyPrincipal(d.LearnerID).TenantScope()
+	at := d.CreatedAt.Add(time.Second)
+	if err := s.UpdateDomainPhase(ctx, d.ID, models.PhaseDiagnostic, .5, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateDomainPhase(ctx, d.ID, models.PhaseInstruction, 0, at.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReplayObservationCount(ctx, scope, d.ID); err != nil {
+		t.Fatalf("complete history: %v", err)
+	}
+	if _, err := s.exec(ctx, `UPDATE domain_phase_history SET phase = ? WHERE domain_id = ? AND phase = ?`, models.PhaseMaintenance, d.ID, models.PhaseDiagnostic); err == nil || !strings.Contains(err.Error(), "phase history entries are immutable") {
+		t.Fatalf("expected immutable phase entry: %v", err)
+	}
+	if _, err := s.exec(ctx, `UPDATE domains SET replay_checkpoint = 'checkpoint' WHERE id = ?`, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := s.exec(ctx, `DELETE FROM domain_phase_history WHERE domain_id = ? AND phase = ?`, d.ID, models.PhaseDiagnostic); err != nil {
+		t.Fatal(err)
+	} else if count, err := result.RowsAffected(); err != nil || count != 1 {
+		t.Fatalf("deleted %d phase entries: %v", count, err)
+	}
+	if _, err := s.ReplayObservationCount(ctx, scope, d.ID); err == nil || !strings.Contains(err.Error(), "complete replay history") {
+		t.Fatalf("expected incomplete history: %v", err)
+	}
+	var cleared bool
+	if err := s.queryRow(ctx, `SELECT replay_checkpoint IS NULL FROM domains WHERE id = ?`, d.ID).Scan(&cleared); err != nil || !cleared {
+		t.Fatalf("rollback checkpoint must be cleared: %v", err)
+	}
+	if _, err := s.ReplayObservationCount(ctx, models.LegacyPrincipal(other.LearnerID).TenantScope(), other.ID); err != nil {
+		t.Fatalf("another course must retain coverage: %v", err)
+	}
+}

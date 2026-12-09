@@ -135,29 +135,45 @@ func ReplayPlacement(graph models.KnowledgeSpace, states map[string]*models.Conc
 			continue
 		}
 		p.Items++
-		p.observe(obs.Concept, obs.Success, states, true)
+		p.observe(obs.Concept, obs.Success, states, true, obs.ScoreRatio)
+		// A mixed result measures the tested concept, not its relatives.
+		// Propagate only binary endpoints (or legacy binary observations).
+		if obs.ScoreRatio != nil && *obs.ScoreRatio > 0 && *obs.ScoreRatio < 1 {
+			continue
+		}
+		success := obs.Success
+		if obs.ScoreRatio != nil {
+			success = *obs.ScoreRatio == 1
+		}
 		targets := descendants[obs.Concept]
-		if obs.Success {
+		if success {
 			targets = ancestors[obs.Concept]
 		}
 		for _, target := range targets {
-			p.observe(target, obs.Success, states, false)
+			p.observe(target, success, states, false, nil)
 		}
 	}
 	return p
 }
 
-func (p *Placement) observe(concept string, success bool, states map[string]*models.ConceptState, direct bool) {
+func (p *Placement) observe(concept string, success bool, states map[string]*models.ConceptState, direct bool, scoreRatio *float64) {
 	estimate, ok := p.Concepts[concept]
 	if !ok {
 		return
 	}
 	slip, guess := placementObservationParams(states[concept])
-	estimate.Estimate = algorithms.BKTObserve(algorithms.BKTState{
+	state := algorithms.BKTState{
 		PMastery: estimate.Estimate,
 		PSlip:    slip,
 		PGuess:   guess,
-	}, success).PMastery
+	}
+	updated := algorithms.BKTObserve(state, success)
+	if scoreRatio != nil {
+		if partial, ok := algorithms.BKTObservePartial(state, *scoreRatio, 1); ok {
+			updated = partial
+		}
+	}
+	estimate.Estimate = updated.PMastery
 	if direct {
 		estimate.DirectItems++
 	} else {

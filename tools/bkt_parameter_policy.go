@@ -17,8 +17,20 @@ import (
 // learning transition of the opportunity applies. An assisted failure is
 // still informative and is observed normally.
 func updateBKTWithFixedParameters(state algorithms.BKTState, mode models.BKTUpdateMode, success bool, hintsRequested int) algorithms.IndividualBKTUpdateResult {
+	result, _ := updateBKTWithAssessmentScore(state, mode, success, hintsRequested, nil)
+	return result
+}
+
+// updateBKTWithAssessmentScore separates the pass gate from observation.
+// Only a validated attempt-linked score supplied by the caller is eligible.
+// Assisted responses retain the existing binary/hint policy.
+func updateBKTWithAssessmentScore(state algorithms.BKTState, mode models.BKTUpdateMode, success bool, hintsRequested int, score *float64) (algorithms.IndividualBKTUpdateResult, bool) {
 	posterior := state
-	if !success || hintsRequested <= 0 {
+	partialApplied := false
+	if score != nil && hintsRequested <= 0 {
+		posterior, partialApplied = algorithms.BKTObservePartial(state, *score, 1)
+	}
+	if !partialApplied && (!success || hintsRequested <= 0) {
 		posterior = algorithms.BKTObserve(state, success)
 	}
 	result := algorithms.IndividualBKTUpdateResult{
@@ -35,7 +47,7 @@ func updateBKTWithFixedParameters(state algorithms.BKTState, mode models.BKTUpda
 		result.Params.PForget = state.PForget
 		result.TransitionApplied = true
 	}
-	return result
+	return result, partialApplied
 }
 
 // estimateIndependentBKTParameters uses only admissible observations and the

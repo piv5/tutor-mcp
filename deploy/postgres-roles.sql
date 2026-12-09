@@ -42,7 +42,7 @@ GRANT SELECT (tenant_id, learner_id, erasure_row_id) ON
     native_challenges, native_sessions, conversation_contexts, training_proposals, training_receipts
 TO tutor_worker;
 GRANT SELECT (tenant_id, learner_id, id) ON
-    implementation_intentions, pedagogical_snapshots, learning_sessions TO tutor_worker;
+    implementation_intentions, pedagogical_snapshots, learning_sessions, domain_phase_history TO tutor_worker;
 GRANT SELECT (tenant_id, learner_id, enrollment_id, mutation_id) ON narrative_mutations TO tutor_worker;
 GRANT SELECT ON
     learner_concept_states,
@@ -88,7 +88,7 @@ GRANT UPDATE (reserved_seats, version, updated_at) ON cohorts TO tutor_worker;
 GRANT UPDATE (rubric_score_json) ON assessment_reviews TO tutor_worker;
 GRANT UPDATE (findings_json) ON curriculum_review_opinions TO tutor_worker;
 -- Erasure scrubs learner-authored text and cancels the erased learner's enrollments.
-GRANT UPDATE (name, personal_goal, graph_json, value_framings_json, goal_relevance_json, archived, deleted_at)
+GRANT UPDATE (name, personal_goal, graph_json, value_framings_json, goal_relevance_json, archived, deleted_at, replay_coverage, replay_checkpoint)
     ON domains TO tutor_worker;
 GRANT UPDATE (status, seat_reserved, objectives_json, updated_at) ON enrollments TO tutor_worker;
 GRANT DELETE ON
@@ -97,7 +97,7 @@ GRANT DELETE ON
     tool_call_idempotency, login_challenges, learner_approved_clients,
     concept_bkt_estimates, collective_weight_applications, learning_badges, learning_badge_evidence,
     webhook_delivery_transitions, webhook_push_log, webhook_message_queue,
-    narrative_mutations, narrative_objects, pedagogical_snapshots,
+    narrative_mutations, narrative_objects, pedagogical_snapshots, domain_phase_history,
     transfer_records, interactions, learning_events, assessment_adjudications, assessment_reviews, curriculum_review_opinions, assessment_attempts, pedagogical_decisions, affect_states,
     implementation_intentions, learning_sessions, concept_states,
     scheduled_alerts, availability
