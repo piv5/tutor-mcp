@@ -375,37 +375,8 @@ func applyInteraction(
 			State:         algorithms.CardState(priorCardState),
 			LastReview:    priorLastReview,
 		}
-		fsrsApplied := priorLastReview.IsZero() || fsrsObservationAt.After(priorLastReview) || fsrsEventProtocol == "legacy_grading_time"
-		fsrsSkipReason := ""
+		fsrsCard, fsrsApplied, fsrsSkipReason := applyFSRSObservation(fsrsCard, input, attemptMaxTotal, rating, fsrsObservationAt, fsrsEventProtocol)
 		observation["fsrs_observation_policy"] = fsrsAssessmentPolicyVersion
-		if fsrsApplied && mixedAssessmentRecall(input, attemptMaxTotal) {
-			// A concept-level aggregate does not establish a successful
-			// recall or a lapse of a particular memory. Keep the existing
-			// card and its due date; BKT still consumes the score.
-			fsrsApplied = false
-			fsrsSkipReason = "mixed_assessment_recall"
-		}
-		if fsrsApplied && failedColdDiagnostic(priorCardState, input) {
-			// A cold diagnostic that fails measures prior knowledge; it does
-			// not create a memory to schedule. Creating a card here made the
-			// runtime schedule recall on a concept the learner never learned.
-			fsrsApplied = false
-			fsrsSkipReason = "failed_cold_diagnostic_creates_no_card"
-		}
-		if fsrsApplied && sameDaySuccessKeepsMemoryState(priorCardState, priorLastReview, fsrsObservationAt, input.Success) {
-			// FSRS-5's short-term branch multiplies S on every same-day pass
-			// (x1.41 Good, x2.36 Easy) without a ceiling, so a session of
-			// repeated successes inflated stability by an order of magnitude
-			// and scheduled the first spaced review weeks away. Massed
-			// repetition is not evidence of long-term memory: a same-day pass
-			// on a reviewed card leaves S, D, the schedule and LastReview
-			// unchanged. A same-day failure is still applied (lapse).
-			fsrsApplied = false
-			fsrsSkipReason = "same_day_success_keeps_memory_state"
-		}
-		if fsrsApplied {
-			fsrsCard = algorithms.ReviewCard(fsrsCard, rating, fsrsObservationAt)
-		}
 		observation = mergeObservation(observation, map[string]any{
 			"learning_event_protocol": fsrsEventProtocol,
 			"fsrs_observation_at":     fsrsObservationAt,

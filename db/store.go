@@ -388,6 +388,9 @@ func (s *Store) withTenantTransaction(ctx context.Context, scope models.TenantSc
 	iso := sql.LevelSerializable
 	if s.dialect == DialectPostgres {
 		iso = sql.LevelReadCommitted
+		if readOnly {
+			iso = sql.LevelRepeatableRead
+		} // Multi-query reports read one consistent snapshot.
 	}
 	pool := s.root
 	if readOnly && s.reader != nil {
