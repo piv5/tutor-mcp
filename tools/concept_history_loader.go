@@ -143,6 +143,11 @@ func loadConceptReplayEvent(ctx context.Context, s store.Store, row *models.Inte
 		},
 		Params: *evidence.Params,
 	}
+	// PostgreSQL retains microseconds in the interaction row while the
+	// immutable JSON may retain the original nanoseconds.
+	if event.EventProtocol == "legacy_grading_time" && event.ObservedAt.Truncate(time.Microsecond).Equal(row.CreatedAt) {
+		event.ObservedAt = row.CreatedAt.UTC()
+	}
 	if row.AssessmentAttemptID != "" {
 		attempt, err := s.GetAssessmentAttempt(ctx, row.LearnerID, row.AssessmentAttemptID)
 		if err != nil {

@@ -15,7 +15,7 @@ func (s *Store) WithCourseReplay(ctx context.Context, scope models.TenantScope, 
 	return s.WithTenantTx(ctx, scope, func(ctx context.Context, port store.Store) error {
 		tx := port.(*Store)
 		if tx.dialect == DialectPostgres {
-			if _, err := tx.exec(ctx, `LOCK TABLE domains, interactions, concept_states, assessment_attempts, assessment_reviews, pedagogical_snapshots, calibration_records, curriculum_versions, domain_phase_history IN SHARE ROW EXCLUSIVE MODE NOWAIT`); err != nil {
+			if _, err := tx.exec(ctx, `LOCK TABLE domains, interactions, concept_states, assessment_attempts, assessment_reviews, assessment_adjudications, pedagogical_snapshots, calibration_records, curriculum_versions, domain_phase_history IN SHARE ROW EXCLUSIVE MODE NOWAIT`); err != nil {
 				return err
 			}
 		}

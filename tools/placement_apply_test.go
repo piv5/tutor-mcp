@@ -6,7 +6,9 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"testing"
+	"tutor-mcp/db"
 	"tutor-mcp/models"
 )
 
@@ -15,8 +17,28 @@ import (
 // only P(L): the prerequisite never receives an FSRS card.
 func TestDiagnosticPlacementPropagatesToPrerequisitesWithoutFSRSCard(t *testing.T) {
 	store, deps := setupToolsTest(t)
+	testDiagnosticPlacementReplay(t, store, deps, "L_owner")
+}
+
+func TestPostgresDiagnosticPlacementReplay(t *testing.T) {
+	dsn := os.Getenv("TUTOR_TEST_PG_DSN")
+	if dsn == "" {
+		t.Skip("requires PostgreSQL")
+	}
+	_, deps := setupToolsTest(t)
+	s := postgresToolsTestStore(t, dsn)
+	deps.Store = s
+	l, err := s.CreateLearner(t.Context(), "replay@example.test", "hash", "test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testDiagnosticPlacementReplay(t, s, deps, l.ID)
+}
+
+func testDiagnosticPlacementReplay(t *testing.T, store *db.Store, deps *Deps, learner string) {
+	t.Helper()
 	ctx := context.Background()
-	created := callTool(t, deps, registerInitDomain, "L_owner", "init_domain", map[string]any{
+	created := callTool(t, deps, registerInitDomain, learner, "init_domain", map[string]any{
 		"name":          "placement",
 		"concepts":      []string{"base", "advanced"},
 		"prerequisites": map[string][]string{"advanced": {"base"}},
@@ -25,7 +47,7 @@ func TestDiagnosticPlacementPropagatesToPrerequisitesWithoutFSRSCard(t *testing.
 		t.Fatalf("init_domain: %s", resultText(created))
 	}
 	domainID := decodeResult(t, created)["domain_id"].(string)
-	before, err := store.GetConceptStatesByDomain(ctx, "L_owner", domainID)
+	before, err := store.GetConceptStatesByDomain(ctx, learner, domainID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +58,7 @@ func TestDiagnosticPlacementPropagatesToPrerequisitesWithoutFSRSCard(t *testing.
 		}
 	}
 
-	prepared := callTool(t, deps, registerPrepareAssessmentAttempt, "L_owner", "prepare_assessment_attempt", map[string]any{
+	prepared := callTool(t, deps, registerPrepareAssessmentAttempt, learner, "prepare_assessment_attempt", map[string]any{
 		"domain_id":     domainID,
 		"concept":       "advanced",
 		"activity_type": "DIAGNOSTIC_ASSESSMENT",
@@ -50,12 +72,12 @@ func TestDiagnosticPlacementPropagatesToPrerequisitesWithoutFSRSCard(t *testing.
 	attempt := decodeResult(t, prepared)
 	attemptID, _ := attempt["attempt_id"].(string)
 	sessionID, _ := attempt["session_id"].(string)
-	if submitted := callTool(t, deps, registerSubmitAssessmentAttempt, "L_owner", "submit_assessment_attempt", map[string]any{
+	if submitted := callTool(t, deps, registerSubmitAssessmentAttempt, learner, "submit_assessment_attempt", map[string]any{
 		"attempt_id": attemptID, "learner_response": "Independent correct response.",
 	}); submitted.IsError {
 		t.Fatalf("submit: %s", resultText(submitted))
 	}
-	recorded := callTool(t, deps, registerRecordInteraction, "L_owner", "record_interaction", map[string]any{
+	recorded := callTool(t, deps, registerRecordInteraction, learner, "record_interaction", map[string]any{
 		"domain_id": domainID, "concept": "advanced", "activity_type": "DIAGNOSTIC_ASSESSMENT",
 		"success": true, "response_time_seconds": 4.0, "confidence": 0.9,
 		"session_id": sessionID, "attempt_id": attemptID,
@@ -67,7 +89,7 @@ func TestDiagnosticPlacementPropagatesToPrerequisitesWithoutFSRSCard(t *testing.
 	}
 
 	for range 2 {
-		res := callTool(t, deps, registerGetDecisionReplaySummary, "L_owner", "get_decision_replay_summary", map[string]any{"domain_id": domainID, "preview_course": true})
+		res := callTool(t, deps, registerGetDecisionReplaySummary, learner, "get_decision_replay_summary", map[string]any{"domain_id": domainID, "preview_course": true})
 		if res.IsError {
 			t.Fatalf("preview: %s", resultText(res))
 		}
@@ -77,7 +99,7 @@ func TestDiagnosticPlacementPropagatesToPrerequisitesWithoutFSRSCard(t *testing.
 		}
 	}
 
-	after, err := store.GetConceptStatesByDomain(ctx, "L_owner", domainID)
+	after, err := store.GetConceptStatesByDomain(ctx, learner, domainID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,6 +112,20 @@ func TestDiagnosticPlacementPropagatesToPrerequisitesWithoutFSRSCard(t *testing.
 		}
 		if cs.CardState != "new" || cs.LastReview != nil || cs.Reps != 0 {
 			t.Fatalf("placement created or scheduled an FSRS card on the prerequisite: %+v", cs)
+		}
+		cs.PMastery = .22
+		if err := store.UpsertConceptState(ctx, cs); err != nil {
+			t.Fatal(err)
+		}
+		scope := models.LegacyPrincipal(learner).TenantScope()
+		p, err := previewCourse(ctx, store, scope, domainID)
+		if err != nil || len(p.Changes) != 1 {
+			t.Fatal(p, err)
+		}
+		for _, action := range []string{"apply", "apply", "rollback", "rollback"} {
+			if err := MaintainCourseModel(ctx, store, scope, domainID, action, p.PlanDigest); err != nil {
+				t.Fatal(action, err)
+			}
 		}
 		return
 	}

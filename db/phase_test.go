@@ -580,7 +580,7 @@ func TestPhaseJournalAtomicityAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries, err := s.ListReplayPhases(ctx, scope, d.ID)
-	if err != nil || len(entries) != 1 || entries[0].Phase != models.PhaseDiagnostic || entries[0].GraphVersion != 1 || !entries[0].At.Equal(at) {
+	if err != nil || len(entries) != 2 || entries[0].Phase != models.PhaseInstruction || entries[1].Phase != models.PhaseDiagnostic || entries[1].GraphVersion != 1 || !entries[1].At.Equal(at) {
 		t.Fatalf("journal=%v err=%v", entries, err)
 	}
 	scope.TenantID = "another-tenant"

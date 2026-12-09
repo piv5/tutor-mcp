@@ -17,8 +17,9 @@ type CourseReplayStore interface {
 }
 
 type replayCheckpoint struct {
-	Plan    coursePreview
-	Written map[string]time.Time
+	RolledBack bool
+	Plan       coursePreview
+	Written    map[string]time.Time
 }
 
 // MaintainCourseModel is an operator entry point. Apply binds the operation
@@ -39,6 +40,9 @@ func MaintainCourseModel(ctx context.Context, db CourseReplayStore, scope models
 			}
 		}
 		if action == "rollback" {
+			if checkpoint.RolledBack && checkpoint.Plan.PlanDigest == digest && plan.PlanDigest == digest {
+				return raw, nil
+			}
 			if checkpoint.Plan.PlanDigest != digest || checkpoint.Plan.HistoryDigest != plan.HistoryDigest || len(plan.Changes) != 0 {
 				return "", fmt.Errorf("stale rollback checkpoint")
 			}
@@ -91,9 +95,7 @@ func MaintainCourseModel(ctx context.Context, db CourseReplayStore, scope models
 				checkpoint.Written[c] = written.UpdatedAt
 			}
 		}
-		if action == "rollback" {
-			return "", nil
-		}
+		checkpoint.RolledBack = action == "rollback"
 		encoded, err := json.Marshal(checkpoint)
 		return string(encoded), err
 	})

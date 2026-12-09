@@ -1248,8 +1248,8 @@ func (s *Store) CreateDomainWithValueFramings(ctx context.Context, learnerID, na
 			return &DomainQuotaError{Limit: limit}
 		}
 		if _, err := txs.exec(ctx,
-			`INSERT INTO domains (replay_coverage, id, learner_id, tenant_id, name, personal_goal, graph_json, value_framings_json, graph_version, created_at)
-			 VALUES (1, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+			`INSERT INTO domains (id, learner_id, tenant_id, name, personal_goal, graph_json, value_framings_json, graph_version, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
 			id, learnerID, identity.TenantID, name, personalGoal, string(graphJSON), valueFramingsJSON, now,
 		); err != nil {
 			return fmt.Errorf("create domain: %w", err)

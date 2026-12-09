@@ -18,9 +18,19 @@ CREATE TABLE domain_phase_history (
     graph_version INTEGER NOT NULL
 );
 CREATE INDEX idx_domain_phase_history ON domain_phase_history(learner_id, domain_id, changed_at, id);
+CREATE TRIGGER replay_coverage_start AFTER INSERT ON domains
+BEGIN
+    UPDATE domains SET replay_coverage=1 WHERE id=NEW.id;
+    INSERT INTO domain_phase_history(domain_id, learner_id, tenant_id, previous_phase, phase, changed_at, graph_version)
+    VALUES (NEW.id, NEW.learner_id, NEW.tenant_id, NULL, COALESCE(NULLIF(NEW.phase, ''), 'INSTRUCTION'), COALESCE(NEW.phase_changed_at, NEW.created_at), NEW.graph_version);
+END;
+CREATE TRIGGER replay_archive_cleanup AFTER UPDATE OF archived ON domains WHEN NEW.archived=1 AND NEW.replay_checkpoint IS NOT NULL
+BEGIN
+    UPDATE domains SET replay_checkpoint=NULL WHERE id=NEW.id;
+END;
 CREATE TRIGGER replay_observation_deleted AFTER DELETE ON interactions
 BEGIN
-    UPDATE domains SET replay_coverage=0 WHERE id=OLD.domain_id AND learner_id=OLD.learner_id AND replay_coverage=1;
+    UPDATE domains SET replay_coverage=0,replay_checkpoint=NULL WHERE id=OLD.domain_id AND learner_id=OLD.learner_id AND replay_coverage=1;
 END;
 CREATE TRIGGER record_phase_entry AFTER UPDATE OF phase, phase_changed_at ON domains
 WHEN NEW.phase IS NOT NULL AND (NEW.phase IS NOT OLD.phase OR NEW.phase_changed_at IS NOT OLD.phase_changed_at)
@@ -56,9 +66,27 @@ BEGIN
     VALUES (NEW.id, NEW.learner_id, NEW.tenant_id, OLD.phase, NEW.phase, NEW.phase_changed_at, NEW.graph_version);
     RETURN NEW;
 END $$;
+CREATE FUNCTION tutor_replay_domain_tracking() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP='INSERT' THEN
+        NEW.replay_coverage := 1;
+    ELSIF NEW.archived=1 THEN
+        NEW.replay_checkpoint := NULL;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER replay_domain_tracking BEFORE INSERT OR UPDATE OF archived ON domains
+FOR EACH ROW EXECUTE FUNCTION tutor_replay_domain_tracking();
+CREATE FUNCTION tutor_record_initial_phase() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO domain_phase_history(domain_id, learner_id, tenant_id, previous_phase, phase, changed_at, graph_version)
+    VALUES (NEW.id, NEW.learner_id, NEW.tenant_id, NULL, COALESCE(NULLIF(NEW.phase, ''), 'INSTRUCTION'), COALESCE(NEW.phase_changed_at, NEW.created_at), NEW.graph_version);
+    RETURN NEW;
+END $$;
+CREATE TRIGGER record_initial_phase AFTER INSERT ON domains FOR EACH ROW EXECUTE FUNCTION tutor_record_initial_phase();
 CREATE FUNCTION tutor_replay_observation_deleted() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    UPDATE domains SET replay_coverage=0 WHERE id=OLD.domain_id AND learner_id=OLD.learner_id AND replay_coverage=1;
+    UPDATE domains SET replay_coverage=0,replay_checkpoint=NULL WHERE id=OLD.domain_id AND learner_id=OLD.learner_id AND replay_coverage=1;
     RETURN OLD;
 END $$;
 CREATE TRIGGER replay_observation_deleted AFTER DELETE ON interactions FOR EACH ROW EXECUTE FUNCTION tutor_replay_observation_deleted();

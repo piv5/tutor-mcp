@@ -95,8 +95,8 @@ func (s *Store) createFormationDomain(ctx context.Context, enrollment *models.En
 	if err != nil {
 		return err
 	}
-	if _, err := s.exec(ctx, `INSERT INTO domains (replay_coverage, id, learner_id, tenant_id, name, personal_goal, graph_json, graph_version, created_at, formation_enrollment_id, formation_version_id)
-	 VALUES (1, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`, id, enrollment.LearnerID, enrollment.TenantID, detail.Formation.Name, detail.Formation.Description, string(raw), enrollment.CreatedAt, enrollment.ID, enrollment.FormationVersionID); err != nil {
+	if _, err := s.exec(ctx, `INSERT INTO domains (id, learner_id, tenant_id, name, personal_goal, graph_json, graph_version, created_at, formation_enrollment_id, formation_version_id)
+	 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`, id, enrollment.LearnerID, enrollment.TenantID, detail.Formation.Name, detail.Formation.Description, string(raw), enrollment.CreatedAt, enrollment.ID, enrollment.FormationVersionID); err != nil {
 		return err
 	}
 	if err := s.mapFormationDomain(ctx, enrollment, id, detail); err != nil {

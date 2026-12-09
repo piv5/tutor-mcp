@@ -107,7 +107,11 @@ func previewCourse(ctx context.Context, s store.Store, scope models.TenantScope,
 		}
 		phases = append(phases, replayPhaseBoundary{At: entry.At, Phase: entry.Phase})
 	}
-	if len(phases) == 0 || phases[len(phases)-1].Phase != d.Phase || !phases[len(phases)-1].At.Equal(d.PhaseChangedAt) {
+	currentPhase, phaseSince := d.Phase, d.PhaseChangedAt
+	if currentPhase == "" && phaseSince.IsZero() {
+		currentPhase, phaseSince = models.PhaseInstruction, d.CreatedAt
+	}
+	if len(phases) == 0 || !phases[0].At.Equal(d.CreatedAt) || phases[len(phases)-1].Phase != currentPhase || !phases[len(phases)-1].At.Equal(phaseSince) {
 		return nil, fmt.Errorf("incomplete phase history")
 	}
 	var events []domainReplayEvent
