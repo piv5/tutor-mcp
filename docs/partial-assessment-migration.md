@@ -1,24 +1,16 @@
 # Partial assessment migration and rollback
 
-Status: experimental branch, not approved for production migration.
+The fixed-reference BKT comparison estimates the effect of scoring changes for one concept. The course Replay preview reconstructs BKT, FSRS, and Adaptive Placement using the active policies and the recorded course history. Only the course preview supplies a plan digest for the operator command.
 
-The fixed-reference BKT preview is a counterfactual, not a reconstruction of persisted learner state. In particular, placement starts with a different prior and can change other concepts; FSRS uses response times and skips certain observations; historical effective parameters and curriculum revisions matter. A successful preview must not authorize a database write.
+## Recalculate an eligible course
 
-## Migration protocol
+1. Verify a restorable database backup and record the application and schema versions.
+2. Generate a read-only course preview and review the model changes. Replay requires a course created after the phase-journal migration, retained observations, and consistent historical curriculum and assessment records. The command rejects incomplete histories.
+3. Apply the reviewed plan using its digest. The transaction revalidates the evidence and current model values, saves the previous values, and writes the new estimates. It preserves original answers, grades, and assessment gates.
+4. Verify the resulting model using a fresh preview. The last apply can be rolled back with its digest while the checkpoint is current. New evidence or edits to the affected model rows can invalidate the checkpoint.
 
-1. Stop learner writes for the affected deployment and verify a restorable encrypted database backup. Record deployed commit, schema version, curriculum revisions and backup checksum.
-2. Build an ordered, tenant-scoped evidence stream, including assessment versions, rubric totals, effective BKT parameters, response times, phase boundaries, adjudications, and placement effects. Reject missing or ambiguous evidence rather than inventing it.
-3. Reconstruct the baseline under the original policy and compare it with persisted state for every affected concept, including FSRS fields and propagated estimates. Reject discrepancies; do not silently overwrite them.
-4. Calculate the candidate state under the new version. Produce a read-only diff with the evidence watermark, policy versions, and all affected concept IDs.
-5. Apply only an explicitly approved candidate under a transaction that revalidates the evidence watermark, curriculum version and current state. Preserve the original state and immutable evidence; never alter assessment scores or pass gates. Roll back the entire transaction on failure.
-6. Verify state and routing before reopening writes. If rollback is needed before new evidence arrives, restore the previous state and policy together. If new evidence exists, replay it under the old policy instead of deleting it or blindly restoring a stale snapshot.
+The command and database role setup are documented in [Course model replay](../OPERATIONS.md#course-model-replay).
 
-## Current blockers
+## Plan a production policy change
 
-- Full baseline replay of FSRS, phase transitions, graph propagation, and historical parameter changes is not implemented.
-- Preview reads one concept with fixed reference parameters; it must continue returning migration_ready=false.
-- No write endpoint or migration is enabled.
-- New model calibration, integration tests, and CI must pass before deployment.
-- Mixed assessment FSRS skip policy does not itself create an earlier review or a new memory card; evaluate routing for such cases separately.
-
-No production data has been changed by this branch.
+Record the current and target policy versions and verify the effect on representative courses before approving a production migration. Courses with incomplete history require a separate migration strategy. Keep the previous application build and a restorable backup available for recovery beyond the last replay checkpoint.

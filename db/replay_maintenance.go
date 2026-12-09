@@ -25,7 +25,7 @@ func (s *Store) WithCourseReplay(ctx context.Context, scope models.TenantScope, 
 			return err
 		}
 		if !coverage.Valid || coverage.Int64 != 1 {
-			return fmt.Errorf("complete observation retention from course creation is required")
+			return fmt.Errorf("complete replay history from course creation is required")
 		}
 		next, err := fn(ctx, port, checkpoint.String)
 		if err != nil || next == checkpoint.String {

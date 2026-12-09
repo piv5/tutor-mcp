@@ -101,7 +101,7 @@ func (s *Store) ReplayObservationCount(ctx context.Context, scope models.TenantS
 	err := s.queryRow(ctx, `SELECT (SELECT COUNT(*) FROM interactions i WHERE i.learner_id=d.learner_id AND i.tenant_id=d.tenant_id AND i.domain_id=d.id)
  FROM domains d WHERE d.id=? AND d.tenant_id=? AND d.learner_id=? AND d.replay_coverage=1`, domain, scope.TenantID, scope.LearnerID).Scan(&count)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, fmt.Errorf("complete observation retention from course creation is required")
+		return 0, fmt.Errorf("complete replay history from course creation is required")
 	}
 	return count, err
 }

@@ -94,3 +94,28 @@ CREATE TRIGGER record_phase_entry AFTER UPDATE OF phase, phase_changed_at ON dom
 FOR EACH ROW WHEN (NEW.phase IS NOT NULL AND (NEW.phase IS DISTINCT FROM OLD.phase OR NEW.phase_changed_at IS DISTINCT FROM OLD.phase_changed_at))
 EXECUTE FUNCTION tutor_record_phase_entry();
 `
+
+// An erasure or retention operation may delete phase entries, but the
+// remaining entries cannot establish a course's complete replay history.
+const sqlitePhaseHistoryIntegrityMigration = `
+CREATE TRIGGER domain_phase_history_no_update BEFORE UPDATE ON domain_phase_history
+BEGIN
+    SELECT RAISE(ABORT, 'phase history entries are immutable');
+END;
+CREATE TRIGGER replay_phase_deleted AFTER DELETE ON domain_phase_history
+BEGIN
+    UPDATE domains SET replay_coverage=0,replay_checkpoint=NULL
+    WHERE id=OLD.domain_id AND learner_id=OLD.learner_id AND tenant_id=OLD.tenant_id AND replay_coverage=1;
+END;
+`
+
+const postgresPhaseHistoryIntegrityMigration = `
+CREATE FUNCTION tutor_reject_phase_history_update() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'phase history entries are immutable';
+END $$;
+CREATE TRIGGER domain_phase_history_no_update BEFORE UPDATE ON domain_phase_history
+FOR EACH ROW EXECUTE FUNCTION tutor_reject_phase_history_update();
+CREATE TRIGGER replay_phase_deleted AFTER DELETE ON domain_phase_history
+FOR EACH ROW EXECUTE FUNCTION tutor_replay_observation_deleted();
+`
