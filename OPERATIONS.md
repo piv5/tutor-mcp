@@ -547,8 +547,9 @@ go run ./cmd/tutor-replay -sqlite ./tutor.db \
   -domain DOMAIN -action apply -plan PLAN_DIGEST
 ```
 
-For PostgreSQL, supply `DATABASE_URL` and omit `-sqlite`. PostgreSQL
-takes write-blocking table locks for the duration of apply and rollback.
+After migrating an institution database, refresh the grants with
+`deploy/postgres-roles.sql` as the database owner. For the replay command
+on PostgreSQL, supply `DATABASE_URL` and omit `-sqlite`. PostgreSQL takes write-blocking table locks for the duration of apply and rollback.
 The lock request fails immediately if a concurrent transaction holds a
 conflicting lock. Schedule maintenance for a quiet period.
 

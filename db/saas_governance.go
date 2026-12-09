@@ -579,7 +579,7 @@ func (s *Store) ProcessTenantDSARErasureBatch(ctx context.Context, scope models.
 		// Requests created before the journals existed must also erase their
 		// rows. Append checkpoints without rewriting existing positions;
 		// execution follows the current dependency order, not insertion order.
-		for _, phase := range append([]string{"concept_bkt_estimates", "collective_weight_applications", "learning_badge_evidence", "learning_badges", "pedagogical_decisions", "assessment_reviews", "assessment_adjudications", "learning_events", "curriculum_review_opinions"}, dsarLatePhases...) {
+		for _, phase := range append([]string{"concept_bkt_estimates", "collective_weight_applications", "learning_badge_evidence", "learning_badges", "pedagogical_decisions", "assessment_reviews", "assessment_adjudications", "learning_events", "curriculum_review_opinions", "domain_phase_history"}, dsarLatePhases...) {
 			if _, err := txs.exec(txCtx, `INSERT INTO tenant_dsar_phases
 			(tenant_id, request_id, position, phase, status, affected_rows, updated_at)
 			SELECT ?, ?, COALESCE(MAX(position), -1) + 1, ?, 'pending', 0, ?
@@ -681,7 +681,7 @@ func (s *Store) ProcessTenantDSARErasureBatch(ctx context.Context, scope models.
 					selector = "erasure_row_id"
 				} else if phase == "narrative_mutations" {
 					selector = "(enrollment_id, mutation_id)"
-				} else if phase == "implementation_intentions" || phase == "pedagogical_snapshots" || phase == "learning_sessions" {
+				} else if phase == "implementation_intentions" || phase == "pedagogical_snapshots" || phase == "learning_sessions" || phase == "domain_phase_history" {
 					selector = "id"
 				}
 				projection = selector
