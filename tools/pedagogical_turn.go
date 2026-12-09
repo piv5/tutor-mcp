@@ -279,7 +279,7 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 	focus, focusSource := "", ""
 	// Recover only within the active session and current owned curriculum.
 	// Unbound clients may lose the attempt ID between voice turns.
-	if in.ConversationID == "" && in.AttemptID == "" {
+	if in.ConversationID == "" && (in.AttemptID == "" || mode == "activity") {
 		active, err := deps.Store.GetActiveLearningSession(ctx, principal.LearnerID)
 		if err != nil && !errors.Is(err, storeport.ErrNotFound) {
 			return nil, err
@@ -289,14 +289,14 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 			if err != nil {
 				return nil, err
 			}
+			if mode == "activity" && len(ids) != 0 {
+				return nil, storeport.Invalid("pending assessments must be resumed in context mode and resolved before requesting another activity: %s", strings.Join(ids, ", "))
+			}
 			if len(ids) > 1 {
 				return nil, storeport.Invalid("multiple pending assessments in active session; select an explicit attempt_id: %s", strings.Join(ids, ", "))
 			}
 			if len(ids) == 1 {
 				in.AttemptID = ids[0]
-				if mode == "activity" {
-					return nil, storeport.Invalid("pending assessment %s must be resumed in context mode and resolved before requesting another activity", in.AttemptID)
-				}
 			}
 		}
 	}
@@ -307,6 +307,9 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 		}
 		if attempt.DomainID != domain.ID || attempt.CurriculumInvalidatedVersion != 0 || (attempt.CurriculumVersion != 0 && attempt.CurriculumVersion != snapshot.Version) {
 			return nil, storeport.Invalid("assessment does not match the selected curriculum")
+		}
+		if mode == "activity" && (attempt.Status == models.AssessmentAttemptPrepared || attempt.Status == models.AssessmentAttemptSubmitted) {
+			return nil, storeport.Invalid("pending assessment %s must be resumed in context mode and resolved before requesting another activity", attempt.ID)
 		}
 		if !json.Valid([]byte(attempt.RubricJSON)) {
 			return nil, errors.New("invalid stored assessment rubric")

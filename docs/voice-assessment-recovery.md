@@ -18,5 +18,9 @@ Production Railway logs show successful prepare_pedagogical_turn at 20:16:05 and
 - Ensure next activity cannot silently bypass unresolved attempt and mere preparation does not advance mastery.
 - End-to-end voice and text smoke tests on isolated test environment; verify receipts and learner model before production rollout.
 
+## Verified with the HTTP MCP client
+
+`TestStreamableHTTPClientCompletesTutoringLoop` opens a new connection after preparing the assessment, after submitting the response, and before retrying grading. It checks recovery of the original task and rubric, refuses to advance while the attempt is pending, and verifies that the retry creates only one graded observation. The test exercises the server contract for an unbound client. Per-item capture and the ChatGPT voice transport need their own end-to-end checks.
+
 ## Rollout
 Implement and test on a separate branch from production feature/backup-export. Preserve production data and backups. Do not change the live learner model based on a reconstructed rubric or deploy untested changes.
