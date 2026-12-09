@@ -213,7 +213,14 @@ func applyInteraction(
 			PGuess:   priorPGuess,
 		}
 		bktMode := engine.BKTUpdateModeForActivity(models.ActivityType(input.ActivityType))
-		bktResult := updateBKTWithFixedParameters(bktState, bktMode, input.Success, input.HintsRequested)
+		var normalizedAssessmentScore *float64
+		if input.AssessmentAttemptID != "" && attemptMaxTotal > 0 {
+			score := input.AssessmentScore / attemptMaxTotal
+			if score >= 0 && score <= 1 {
+				normalizedAssessmentScore = &score
+			}
+		}
+		bktResult, partialApplied := updateBKTWithAssessmentScore(bktState, bktMode, input.Success, input.HintsRequested, normalizedAssessmentScore)
 		bktState = bktResult.State
 		slipUsed := bktResult.Params.PSlip
 		guessUsed := bktResult.Params.PGuess
@@ -234,6 +241,13 @@ func applyInteraction(
 			"bkt_individualized_profile": individualBKTProfileSnapshot(algorithms.IndividualBKTProfile{}),
 			"bkt_individualized_params":  individualBKTParamsSnapshot(bktResult.Params),
 		})
+		if partialApplied {
+			observation["bkt_observation_policy"] = algorithms.PartialBKTPolicyVersion
+			observation["bkt_normalized_score"] = *normalizedAssessmentScore
+			observation["bkt_effective_weight"] = 1.0
+		} else {
+			observation["bkt_observation_policy"] = "binary-v1"
+		}
 		if collective != nil {
 			observation = mergeObservation(observation, map[string]any{"bkt_collective_weights": collective})
 		}
@@ -361,29 +375,8 @@ func applyInteraction(
 			State:         algorithms.CardState(priorCardState),
 			LastReview:    priorLastReview,
 		}
-		fsrsApplied := priorLastReview.IsZero() || fsrsObservationAt.After(priorLastReview) || fsrsEventProtocol == "legacy_grading_time"
-		fsrsSkipReason := ""
-		if fsrsApplied && failedColdDiagnostic(priorCardState, input) {
-			// A cold diagnostic that fails measures prior knowledge; it does
-			// not create a memory to schedule. Creating a card here made the
-			// runtime schedule recall on a concept the learner never learned.
-			fsrsApplied = false
-			fsrsSkipReason = "failed_cold_diagnostic_creates_no_card"
-		}
-		if fsrsApplied && sameDaySuccessKeepsMemoryState(priorCardState, priorLastReview, fsrsObservationAt, input.Success) {
-			// FSRS-5's short-term branch multiplies S on every same-day pass
-			// (x1.41 Good, x2.36 Easy) without a ceiling, so a session of
-			// repeated successes inflated stability by an order of magnitude
-			// and scheduled the first spaced review weeks away. Massed
-			// repetition is not evidence of long-term memory: a same-day pass
-			// on a reviewed card leaves S, D, the schedule and LastReview
-			// unchanged. A same-day failure is still applied (lapse).
-			fsrsApplied = false
-			fsrsSkipReason = "same_day_success_keeps_memory_state"
-		}
-		if fsrsApplied {
-			fsrsCard = algorithms.ReviewCard(fsrsCard, rating, fsrsObservationAt)
-		}
+		fsrsCard, fsrsApplied, fsrsSkipReason := applyFSRSObservation(fsrsCard, input, attemptMaxTotal, rating, fsrsObservationAt, fsrsEventProtocol)
+		observation["fsrs_observation_policy"] = fsrsAssessmentPolicyVersion
 		observation = mergeObservation(observation, map[string]any{
 			"learning_event_protocol": fsrsEventProtocol,
 			"fsrs_observation_at":     fsrsObservationAt,
@@ -458,6 +451,18 @@ func applyInteraction(
 	}
 
 	return resultCS, resultMeta, nil
+}
+
+// fsrsAssessmentPolicyVersion identifies the conservative aggregate-score
+// adapter. FSRS-5 equations and binary review behavior remain unchanged.
+const fsrsAssessmentPolicyVersion = "mixed-assessment-skip-v1"
+
+// mixedAssessmentRecall is deliberately independent of the passing threshold.
+// Only a linked, validated rubric can establish mixed evidence. An assisted
+// response retains the existing rating policy rather than claiming recall.
+func mixedAssessmentRecall(input interactionInput, maxTotal float64) bool {
+	return input.AssessmentAttemptID != "" && input.HintsRequested == 0 &&
+		maxTotal > 0 && input.AssessmentScore > 0 && input.AssessmentScore < maxTotal
 }
 
 // fsrsNearThresholdMargin is the fraction of the rubric maximum above the
