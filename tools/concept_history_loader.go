@@ -21,12 +21,13 @@ type replaySnapshotEvidence struct {
 	ObservedAt    time.Time         `json:"fsrs_observation_at"`
 	EventProtocol string            `json:"learning_event_protocol"`
 	Success       *bool             `json:"success"`
-	Hints          *int              `json:"hints_requested"`
+	Hints         *int              `json:"hints_requested"`
 }
 
 // loadConceptReplayEvents must run in a caller-authorized tenant read
 // transaction. It reads all pages and rejects incomplete histories.
-func loadConceptReplayEvents(ctx context.Context, s store.Store, learnerID, domainID, concept string) ([]conceptReplayEvent, error) {
+func loadConceptReplayEvents(ctx context.Context, s store.Store, scope models.TenantScope, domainID, concept string) ([]conceptReplayEvent, error) {
+	learnerID := scope.LearnerID
 	if learnerID == "" || domainID == "" || concept == "" {
 		return nil, fmt.Errorf("explicit learner, domain and concept required")
 	}
@@ -41,7 +42,7 @@ func loadConceptReplayEvents(ctx context.Context, s store.Store, learnerID, doma
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		rows, err := reader.ListReplayInteractions(ctx, learnerID, domainID, concept, afterTime, afterID, conceptReplayPageSize)
+		rows, err := reader.ListReplayInteractions(ctx, scope, domainID, concept, afterTime, afterID, conceptReplayPageSize)
 		if err != nil {
 			return nil, err
 		}
@@ -71,7 +72,7 @@ func loadConceptReplayEvents(ctx context.Context, s store.Store, learnerID, doma
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		snapshots, err := reader.ListReplaySnapshots(ctx, learnerID, domainID, concept, afterTime, afterID, conceptReplayPageSize)
+		snapshots, err := reader.ListReplaySnapshots(ctx, scope, domainID, concept, afterTime, afterID, conceptReplayPageSize)
 		if err != nil {
 			return nil, err
 		}
@@ -86,8 +87,8 @@ func loadConceptReplayEvents(ctx context.Context, s store.Store, learnerID, doma
 				return nil, fmt.Errorf("snapshot cursor did not advance")
 			}
 			afterTime, afterID = snapshot.CreatedAt, snapshot.ID
-			if snapshot.CurriculumInvalidatedVersion != 0 {
-				continue
+			if snapshot.CurriculumInvalidatedVersion < 0 {
+				return nil, fmt.Errorf("orphaned pedagogical snapshot %d", snapshot.ID)
 			}
 			if byID[snapshot.InteractionID] != nil {
 				return nil, fmt.Errorf("duplicate historical snapshot")
@@ -129,10 +130,11 @@ func loadConceptReplayEvent(ctx context.Context, s store.Store, row *models.Inte
 		return conceptReplayEvent{}, fmt.Errorf("missing or contradictory effective BKT parameters")
 	}
 	event := conceptReplayEvent{
-		InteractionID: row.ID,
-		RecordedAt:    row.CreatedAt,
-		ObservedAt:    evidence.ObservedAt,
-		EventProtocol: evidence.EventProtocol,
+		InteractionID:      row.ID,
+		InvalidatedVersion: snapshot.CurriculumInvalidatedVersion,
+		RecordedAt:         row.CreatedAt,
+		ObservedAt:         evidence.ObservedAt,
+		EventProtocol:      evidence.EventProtocol,
 		Input: interactionInput{
 			ActivityType:        row.ActivityType,
 			Success:             row.Success,
@@ -146,7 +148,7 @@ func loadConceptReplayEvent(ctx context.Context, s store.Store, row *models.Inte
 		if err != nil {
 			return conceptReplayEvent{}, err
 		}
-		if attempt == nil || attempt.LearnerID != row.LearnerID || attempt.DomainID != row.DomainID || attempt.ConceptID != row.Concept || attempt.ActivityType != row.ActivityType || attempt.Status != models.AssessmentAttemptEvaluated || attempt.CurriculumInvalidatedVersion != 0 || attempt.SubmittedAt == nil || attempt.EvaluatedAt == nil {
+		if attempt == nil || attempt.LearnerID != row.LearnerID || attempt.DomainID != row.DomainID || attempt.ConceptID != row.Concept || attempt.ActivityType != row.ActivityType || attempt.Status != models.AssessmentAttemptEvaluated || attempt.CurriculumInvalidatedVersion != snapshot.CurriculumInvalidatedVersion || attempt.SubmittedAt == nil || attempt.EvaluatedAt == nil {
 			return conceptReplayEvent{}, fmt.Errorf("ineligible assessment")
 		}
 		rubric, err := assessmentrules.ParseRubric(attempt.RubricJSON)
@@ -190,7 +192,7 @@ func loadConceptReplayEvent(ctx context.Context, s store.Store, row *models.Inte
 func initialConceptReplayState(learnerID, domainID, concept string) conceptReplayState {
 	cs := models.NewConceptStateInDomain(learnerID, domainID, concept)
 	return conceptReplayState{
-		BKT: algorithms.BKTState{PMastery: cs.PMastery, PLearn: cs.PLearn, PForget: cs.PForget, PSlip: cs.PSlip, PGuess: cs.PGuess},
+		BKT:    algorithms.BKTState{PMastery: cs.PMastery, PLearn: cs.PLearn, PForget: cs.PForget, PSlip: cs.PSlip, PGuess: cs.PGuess},
 		Memory: algorithms.FSRSCard{State: algorithms.CardState(cs.CardState), Stability: cs.Stability, Difficulty: cs.Difficulty},
 	}
 }

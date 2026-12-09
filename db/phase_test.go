@@ -556,3 +556,36 @@ func TestActionHistorySnapshotLookupUsesInteractionIndex(t *testing.T) {
 	}
 	t.Fatalf("snapshot lookup does not use the interaction index: %q", plan)
 }
+
+func TestPhaseJournalAtomicityAndScope(t *testing.T) {
+	s := setupTestDB(t)
+	d := mkDomain(t, s, []string{"A"})
+	scope := models.LegacyPrincipal(d.LearnerID).TenantScope()
+	ctx := t.Context()
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	if err := s.UpdateDomainPhase(ctx, d.ID, models.PhaseDiagnostic, .5, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateDomainPhase(ctx, d.ID, models.PhaseDiagnostic, .5, at); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := errors.New("abort")
+	err := s.WithTx(ctx, func(tx storeport.Store) error {
+		if err := tx.CompareAndSwapDomainPhase(ctx, d.ID, models.PhaseDiagnostic, models.PhaseInstruction, 0, at.Add(time.Second)); err != nil {
+			return err
+		}
+		return sentinel
+	})
+	if !errors.Is(err, sentinel) {
+		t.Fatal(err)
+	}
+	entries, err := s.ListReplayPhases(ctx, scope, d.ID)
+	if err != nil || len(entries) != 1 || entries[0].Phase != models.PhaseDiagnostic || entries[0].GraphVersion != 1 || !entries[0].At.Equal(at) {
+		t.Fatalf("journal=%v err=%v", entries, err)
+	}
+	scope.TenantID = "another-tenant"
+	entries, err = s.ListReplayPhases(ctx, scope, d.ID)
+	if err != nil || len(entries) != 0 {
+		t.Fatal(entries, err)
+	}
+}

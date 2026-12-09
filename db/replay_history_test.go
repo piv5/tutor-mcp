@@ -41,36 +41,36 @@ func TestReplayHistoryPagination(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows, err := s.ListReplayInteractions(ctx, "L1", "domain-1", "fractions", time.Time{}, 0, 500)
+	rows, err := s.ListReplayInteractions(ctx, models.LegacyPrincipal("L1").TenantScope(), "domain-1", "fractions", time.Time{}, 0, 500)
 	if err != nil || len(rows) != 500 {
 		t.Fatalf("first interactions page: count=%d err=%v", len(rows), err)
 	}
 	last := rows[len(rows)-1]
-	tail, err := s.ListReplayInteractions(ctx, "L1", "domain-1", "fractions", last.CreatedAt, last.ID, 500)
+	tail, err := s.ListReplayInteractions(ctx, models.LegacyPrincipal("L1").TenantScope(), "domain-1", "fractions", last.CreatedAt, last.ID, 500)
 	if err != nil || len(tail) != 1 || tail[0].ID <= last.ID {
 		t.Fatalf("second interactions page: count=%d err=%v", len(tail), err)
 	}
-	snapshots, err := s.ListReplaySnapshots(ctx, "L1", "domain-1", "fractions", time.Time{}, 0, 500)
+	snapshots, err := s.ListReplaySnapshots(ctx, models.LegacyPrincipal("L1").TenantScope(), "domain-1", "fractions", time.Time{}, 0, 500)
 	if err != nil || len(snapshots) != 500 {
 		t.Fatalf("first snapshots page: count=%d err=%v", len(snapshots), err)
 	}
 	end := snapshots[len(snapshots)-1]
-	rest, err := s.ListReplaySnapshots(ctx, "L1", "domain-1", "fractions", end.CreatedAt, end.ID, 500)
+	rest, err := s.ListReplaySnapshots(ctx, models.LegacyPrincipal("L1").TenantScope(), "domain-1", "fractions", end.CreatedAt, end.ID, 500)
 	if err != nil || len(rest) != 1 || rest[0].ID <= end.ID {
 		t.Fatalf("second snapshots page: count=%d err=%v", len(rest), err)
 	}
 	if rest[0].InteractionID != tail[0].ID {
 		t.Fatal("snapshot and interaction pages do not match")
 	}
-	empty, err := s.ListReplayInteractions(ctx, "L1", "domain-1", "fractions", tail[0].CreatedAt, tail[0].ID, 500)
+	empty, err := s.ListReplayInteractions(ctx, models.LegacyPrincipal("L1").TenantScope(), "domain-1", "fractions", tail[0].CreatedAt, tail[0].ID, 500)
 	if err != nil || len(empty) != 0 {
 		t.Fatalf("terminal page: count=%d err=%v", len(empty), err)
 	}
-	other, err := s.ListReplaySnapshots(ctx, "L1", "domain-1", "other", time.Time{}, 0, 500)
+	other, err := s.ListReplaySnapshots(ctx, models.LegacyPrincipal("L1").TenantScope(), "domain-1", "other", time.Time{}, 0, 500)
 	if err != nil || len(other) != 0 {
 		t.Fatalf("unrelated concept: count=%d err=%v", len(other), err)
 	}
-	if _, err := s.ListReplayInteractions(ctx, "L1", "domain-1", "fractions", at, 0, 500); err == nil {
+	if _, err := s.ListReplayInteractions(ctx, models.LegacyPrincipal("L1").TenantScope(), "domain-1", "fractions", at, 0, 500); err == nil {
 		t.Fatal("inconsistent cursor must be rejected")
 	}
 }

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"tutor-mcp/algorithms"
@@ -19,19 +20,24 @@ type replayPhaseBoundary struct {
 
 type domainReplayEvent struct {
 	Concept string
+	Graph   *models.KnowledgeSpace
 	Event   conceptReplayEvent
 }
 
-// replayDomainHistory reconstructs a fixed graph under the current policies.
-// It applies placement after each linked diagnostic during a confirmed
-// diagnostic phase, preserving concepts with non-placement evidence.
-// Graph changes and unknown phase boundaries are not supported here.
-func replayDomainHistory(graph models.KnowledgeSpace, phases []replayPhaseBoundary, events []domainReplayEvent, budget int) (map[string]conceptReplayState, error) {
+type replayReset struct {
+	At      time.Time
+	Concept string
+	Version int
+}
+
+// Apply persisted curriculum resets in order, including revisions after the
+// last response. Placement derived for other concepts survives the reset.
+func replayDomainHistory(graph models.KnowledgeSpace, phases []replayPhaseBoundary, events []domainReplayEvent, budget int, resets ...replayReset) (map[string]conceptReplayState, error) {
 	if len(phases) == 0 {
 		return nil, fmt.Errorf("explicit phase history required")
 	}
 	for i, phase := range phases {
-		if phase.At.IsZero() || phase.Phase == "" || (i > 0 && !phase.At.After(phases[i-1].At)) {
+		if phase.At.IsZero() || (phase.Phase != models.PhaseDiagnostic && phase.Phase != models.PhaseInstruction && phase.Phase != models.PhaseMaintenance) || (i > 0 && !phase.At.After(phases[i-1].At)) {
 			return nil, fmt.Errorf("invalid phase boundary %d", i)
 		}
 	}
@@ -56,9 +62,20 @@ func replayDomainHistory(graph models.KnowledgeSpace, phases []replayPhaseBounda
 	seen := make(map[string]bool)
 	foreign := make(map[string]bool)
 	var observations []models.DiagnosticObservation
+	applyResets := func(until time.Time) {
+		for len(resets) > 0 && (until.IsZero() || !resets[0].At.After(until)) {
+			c := resets[0].Concept
+			states[c] = initialConceptReplayState("", "", c)
+			delete(seen, c)
+			delete(foreign, c)
+			observations = slices.DeleteFunc(observations, func(obs models.DiagnosticObservation) bool { return obs.Concept == c })
+			resets = resets[1:]
+		}
+	}
 	var previous conceptReplayEvent
 	for i, item := range events {
 		event := item.Event
+		applyResets(event.RecordedAt)
 		state, ok := states[item.Concept]
 		if !ok {
 			return nil, fmt.Errorf("event %d: concept not in replay graph", i)
@@ -96,7 +113,11 @@ func replayDomainHistory(graph models.KnowledgeSpace, phases []replayPhaseBounda
 			for concept, current := range states {
 				placementStates[concept] = &models.ConceptState{PMastery: current.BKT.PMastery, PSlip: current.BKT.PSlip, PGuess: current.BKT.PGuess}
 			}
-			placement := engine.ReplayPlacement(graph, placementStates, observations, budget)
+			activeGraph := graph
+			if item.Graph != nil {
+				activeGraph = *item.Graph
+			}
+			placement := engine.ReplayPlacement(activeGraph, placementStates, observations, budget)
 			for concept, estimate := range placement.PersistableEstimates(foreign) {
 				current := states[concept]
 				current.BKT.PMastery = estimate
@@ -105,6 +126,7 @@ func replayDomainHistory(graph models.KnowledgeSpace, phases []replayPhaseBounda
 		}
 		previous = event
 	}
+	applyResets(time.Time{})
 	return states, nil
 }
 

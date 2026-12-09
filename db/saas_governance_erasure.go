@@ -58,7 +58,7 @@ func (s *Store) revokeErasedLearnerAccess(ctx context.Context, tenant, learner s
 	// Domain-before-enrollment locking matches leave/version migration. Closing
 	// access at the start also prevents a staff migration from recreating state
 	// after an earlier data phase has already deleted it.
-	if _, err := s.exec(ctx, `UPDATE domains SET archived = 1 WHERE tenant_id = ? AND learner_id = ?`, tenant, learner); err != nil {
+	if _, err := s.exec(ctx, `UPDATE domains SET replay_checkpoint=NULL,replay_coverage=0,archived = 1 WHERE tenant_id = ? AND learner_id = ?`, tenant, learner); err != nil {
 		return err
 	}
 	cohorts, err := s.erasedLearnerCohorts(ctx, tenant, learner)

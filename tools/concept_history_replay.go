@@ -14,15 +14,16 @@ import (
 // Input order is the original interaction order, not response timestamp order.
 // Calibration is the recorded prediction available to the original grader.
 type conceptReplayEvent struct {
-	InteractionID int64
-	RecordedAt    time.Time
-	ObservedAt    time.Time
-	EventProtocol string
-	Input         interactionInput
-	MaxTotal      float64
-	PassingScore  float64
-	Calibration   *models.CalibrationRecord
-	Params        models.BKTParams
+	InvalidatedVersion int
+	InteractionID      int64
+	RecordedAt         time.Time
+	ObservedAt         time.Time
+	EventProtocol      string
+	Input              interactionInput
+	MaxTotal           float64
+	PassingScore       float64
+	Calibration        *models.CalibrationRecord
+	Params             models.BKTParams
 }
 
 type conceptReplayState struct {

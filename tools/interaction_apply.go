@@ -75,6 +75,8 @@ func applyInteraction(
 	input interactionInput,
 	now time.Time,
 ) (*models.ConceptState, map[string]any, error) {
+	// Match PostgreSQL timestamp precision in the row and its JSON audit.
+	now = now.UTC().Truncate(time.Microsecond)
 	if !isCognitiveEvidenceActivity(input.ActivityType) {
 		return nil, nil, fmt.Errorf(
 			"applyInteraction: activity_type %q is not learner evidence and cannot update BKT/FSRS",

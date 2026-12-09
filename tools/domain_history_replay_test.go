@@ -77,3 +77,13 @@ func TestReplayDomainHistoryPlacement(t *testing.T) {
 		t.Fatal("out-of-order domain history must be rejected")
 	}
 }
+
+func TestCurriculumResetAfterLastObservation(t *testing.T) {
+	at := time.Unix(100, 0).UTC()
+	graph := models.KnowledgeSpace{Concepts: []string{"a", "b"}}
+	diagnostic := domainReplayEvent{Concept: "b", Graph: &models.KnowledgeSpace{Concepts: graph.Concepts, Prerequisites: map[string][]string{"b": {"a"}}}, Event: conceptReplayEvent{InteractionID: 1, RecordedAt: at, ObservedAt: at, EventProtocol: "legacy_grading_time", Input: interactionInput{ActivityType: string(models.ActivityDiagnosticAssessment), AssessmentAttemptID: "frozen", AssessmentScore: 1, Success: true}, PassingScore: 1, MaxTotal: 1, Params: models.BKTReferenceParams()}}
+	states, err := replayDomainHistory(graph, []replayPhaseBoundary{{At: at, Phase: models.PhaseDiagnostic}}, []domainReplayEvent{diagnostic}, 12, replayReset{At: at.Add(time.Second), Concept: "b", Version: 2})
+	if err != nil || states["a"].BKT.PMastery <= .5 || states["b"] != initialConceptReplayState("", "", "b") {
+		t.Fatal(states, err)
+	}
+}

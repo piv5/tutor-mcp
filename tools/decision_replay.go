@@ -19,10 +19,11 @@ const (
 )
 
 type GetDecisionReplaySummaryParams struct {
-	DomainID   string `json:"domain_id,omitempty" jsonschema:"domain ID (optional; ownership is enforced when provided)"`
-	Concept    string `json:"concept,omitempty" jsonschema:"filter by concept (optional)"`
-	Limit      int    `json:"limit,omitempty" jsonschema:"maximum snapshots to replay (optional; default 100, max 500)"`
-	CompareBKT bool   `json:"compare_bkt,omitempty" jsonschema:"compare fixed-reference BKT policies for an explicit domain and concept without writing state"`
+	DomainID      string `json:"domain_id,omitempty" jsonschema:"domain ID (optional; ownership is enforced when provided)"`
+	Concept       string `json:"concept,omitempty" jsonschema:"filter by concept (optional)"`
+	Limit         int    `json:"limit,omitempty" jsonschema:"maximum snapshots to replay (optional; default 100, max 500)"`
+	PreviewCourse bool   `json:"preview_course,omitempty" jsonschema:"replay the course from recorded evidence and show model changes"`
+	CompareBKT    bool   `json:"compare_bkt,omitempty" jsonschema:"compare fixed-reference BKT policies for an explicit domain and concept without writing state"`
 }
 
 func registerGetDecisionReplaySummary(server *mcp.Server, deps *Deps) {
@@ -57,6 +58,19 @@ func registerGetDecisionReplaySummary(server *mcp.Server, deps *Deps) {
 			domainID = domain.ID
 		}
 
+		if params.PreviewCourse {
+			if domainID == "" || params.Concept != "" || params.CompareBKT {
+				r, _ := errorResult("course preview requires only an explicit domain")
+				return r, nil, nil
+			}
+			preview, err := previewCourse(ctx, deps.Store, learnerTenantScope(ctx, learnerID), domainID)
+			if err != nil {
+				r, _ := errorResult(err.Error())
+				return r, nil, nil
+			}
+			r, _ := jsonResult(preview)
+			return r, nil, nil
+		}
 		if params.CompareBKT {
 			if domainID == "" || params.Concept == "" {
 				r, _ := errorResult("BKT preview requires explicit domain_id and concept")
