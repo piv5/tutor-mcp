@@ -206,6 +206,14 @@ func (policy *toolPolicy) deniesCall(call *mcp.CallToolRequest) bool {
 	if !ok || policy.deniesOperation(name, operation) {
 		return true
 	}
+	if name == completeAssessmentTurnTool {
+		var in struct {
+			PrepareNext bool `json:"prepare_next"`
+		}
+		return json.Unmarshal(call.Params.Arguments, &in) != nil ||
+			policy.denies("submit_assessment_attempt") || policy.denies("record_interaction") ||
+			(in.PrepareNext && policy.deniesOperation("prepare_pedagogical_turn", "activity"))
+	}
 	if name != "prepare_pedagogical_turn" || operation != "activity" {
 		return false
 	}
