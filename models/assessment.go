@@ -72,6 +72,7 @@ type AssessmentAttempt struct {
 	Observable                   string
 	TaskText                     string
 	TaskContentHash              string
+	ItemIDs                      []string
 	ResponseText                 string
 	ResponseContentHash          string
 	RubricJSON                   string
@@ -90,4 +91,27 @@ type AssessmentAttempt struct {
 	SubmittedAt                  *time.Time
 	EvaluatedAt                  *time.Time
 	CancelledAt                  *time.Time
+}
+
+// AssessmentItemResponse is a committed answer to one frozen item. A hash can
+// stand in for text kept out of band.
+type AssessmentItemResponse struct {
+	ItemID       string `json:"item_id"`
+	ResponseText string `json:"learner_response,omitempty"`
+	ResponseHash string `json:"response_content_hash"`
+}
+
+type AssessmentItemProgress struct {
+	ItemIDs    []string                 `json:"item_ids"`
+	Responses  []AssessmentItemResponse `json:"responses,omitempty"`
+	NextItemID string                   `json:"next_item_id,omitempty"`
+}
+
+// AssessmentItemReceipt records the position and effect of accepting an item.
+// Positions are one-based. NextItemNumber is zero when all items are saved.
+type AssessmentItemReceipt struct {
+	ItemNumber     int
+	NextItemID     string
+	NextItemNumber int
+	Repeated       bool
 }

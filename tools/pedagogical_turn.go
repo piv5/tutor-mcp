@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"tutor-mcp/assessment"
 	"tutor-mcp/auth"
 	"tutor-mcp/memory"
 	"tutor-mcp/models"
@@ -184,6 +185,7 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 	}
 	if bound := storeport.ConversationID(ctx); bound != "" {
 		if in.ConversationID != "" && in.ConversationID != bound {
+			markAssessmentFailure(ctx, "conversation_mismatch")
 			return nil, storeport.Invalid("conversation does not match this MCP session")
 		}
 		in.ConversationID = bound
@@ -277,18 +279,56 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 	out.Provenance.Revision = revision
 	// Load and validate all assessment evidence before any activity mutation.
 	focus, focusSource := "", ""
+	// Recover only within the active session and current owned curriculum.
+	// Unbound clients may lose the attempt ID between voice turns.
+	if in.ConversationID == "" && (in.AttemptID == "" || mode == "activity") {
+		active, err := deps.Store.GetActiveLearningSession(ctx, principal.LearnerID)
+		if err != nil && !errors.Is(err, storeport.ErrNotFound) {
+			return nil, err
+		}
+		if active != nil && active.DomainID == domain.ID {
+			ids, err := deps.Store.PendingAssessmentIDs(ctx, principal.TenantScope(), domain.ID, active.ID, snapshot.Version)
+			if err != nil {
+				return nil, err
+			}
+			if mode == "activity" && len(ids) != 0 {
+				markAssessmentFailure(ctx, "pending_assessment")
+				return nil, storeport.Invalid("pending assessments must be resumed in context mode and resolved before requesting another activity: %s", strings.Join(ids, ", "))
+			}
+			if len(ids) > 1 {
+				markAssessmentFailure(ctx, "ambiguous_assessment")
+				return nil, storeport.Invalid("multiple pending assessments in active session; select an explicit attempt_id: %s", strings.Join(ids, ", "))
+			}
+			if len(ids) == 1 {
+				in.AttemptID = ids[0]
+			}
+		}
+	}
 	if in.AttemptID != "" {
 		attempt, err := deps.Store.GetAssessmentAttempt(ctx, principal.LearnerID, in.AttemptID)
 		if err != nil {
 			return nil, err
 		}
 		if attempt.DomainID != domain.ID || attempt.CurriculumInvalidatedVersion != 0 || (attempt.CurriculumVersion != 0 && attempt.CurriculumVersion != snapshot.Version) {
+			markAssessmentFailure(ctx, "assessment_curriculum_mismatch")
 			return nil, storeport.Invalid("assessment does not match the selected curriculum")
+		}
+		if mode == "activity" && (attempt.Status == models.AssessmentAttemptPrepared || attempt.Status == models.AssessmentAttemptSubmitted) {
+			markAssessmentFailure(ctx, "pending_assessment")
+			return nil, storeport.Invalid("pending assessment %s must be resumed in context mode and resolved before requesting another activity", attempt.ID)
 		}
 		if !json.Valid([]byte(attempt.RubricJSON)) {
 			return nil, errors.New("invalid stored assessment rubric")
 		}
 		out.Attempt = &models.PedagogicalTurnAttempt{ID: attempt.ID, DomainID: attempt.DomainID, Concept: attempt.ConceptID, SessionID: attempt.SessionID, DecisionID: attempt.DecisionID, CurriculumVersion: attempt.CurriculumVersion, Status: attempt.Status, TaskText: attempt.TaskText, TaskHash: attempt.TaskContentHash, ActivityID: attempt.ActivityID, ActivityVersion: attempt.ActivityVersion, ActivityType: attempt.ActivityType, Observable: attempt.Observable, PassingScore: attempt.PassingScore, EventProtocol: attempt.EventProtocol, Competency: json.RawMessage(attempt.CurriculumConceptJSON), OutcomeIDs: json.RawMessage(attempt.OutcomeIDsJSON), Rubric: json.RawMessage(attempt.RubricJSON), ResponseText: attempt.ResponseText, ResponseHash: attempt.ResponseContentHash, SubmittedAt: attempt.SubmittedAt}
+		items, err := assessment.AttemptItemProgress(attempt)
+		if err != nil {
+			return nil, err
+		}
+		if items != nil {
+			out.Attempt.Items = items
+			out.Attempt.ResponseText = ""
+		}
 		focus, focusSource = attempt.ConceptID, "assessment_attempt"
 	}
 	observations, err := deps.Store.GetRecentInteractionsByDomain(ctx, principal.LearnerID, domain.ID, pedagogicalTurnObservationLimit+1)

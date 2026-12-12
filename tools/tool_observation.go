@@ -12,7 +12,10 @@ import (
 )
 
 type toolCallObservationKey struct{}
-type toolCallObservation struct{ deniedResult *mcp.CallToolResult }
+type toolCallObservation struct {
+	deniedResult *mcp.CallToolResult
+	failureCode  string
+}
 
 func markToolCallDenied(ctx context.Context, result *mcp.CallToolResult) {
 	if observation, ok := ctx.Value(toolCallObservationKey{}).(*toolCallObservation); ok {
@@ -49,6 +52,8 @@ func toolCallObservationMiddleware(registered map[string]struct{}, loggers ...*s
 					if traceID := observability.TraceID(ctx); traceID != "" {
 						attrs = append(attrs, "trace_id", traceID)
 					}
+					call, _ := result.(*mcp.CallToolResult)
+					attrs = appendAssessmentDiagnostics(attrs, ctx, name, outcome, req, call, observation.failureCode)
 					loggers[0].Info("MCP tool completed", attrs...)
 				}
 			}()

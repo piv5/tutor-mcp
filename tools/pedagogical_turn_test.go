@@ -262,3 +262,61 @@ func TestPedagogicalTurnAssessmentAndBudgetRemainImmutable(t *testing.T) {
 		t.Fatal("cross-domain assessment leaked")
 	}
 }
+
+func TestPedagogicalTurnRecoversUnboundPendingAttempt(t *testing.T) {
+	s, deps, ctx, p, domain, _ := pedagogicalTurnFixture(t)
+	session, err := s.OpenLearningSession(ctx, p.LearnerID, domain.ID, "", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	makeAttempt := func(id string) {
+		t.Helper()
+		err := s.CreateAssessmentAttempt(ctx, &models.AssessmentAttempt{
+			ID: id, LearnerID: p.LearnerID, DomainID: domain.ID,
+			ConceptID: "premise", SessionID: session.ID, ActivityID: id, ActivityVersion: 1,
+			ActivityType: string(models.ActivityDiagnosticAssessment), Observable: "Identify premise",
+			TaskText: "Frozen question", RubricJSON: `{"criteria":[{"id":"correct","description":"Correct","max_score":1}],"passing_score":1}`,
+			PassingScore: 1, CurriculumVersion: domain.GraphVersion,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	makeAttempt("voice-pending-1")
+	ids, err := s.PendingAssessmentIDs(ctx, p.TenantScope(), domain.ID, session.ID, domain.GraphVersion)
+	if err != nil || !reflect.DeepEqual(ids, []string{"voice-pending-1"}) {
+		t.Fatalf("owned pending assessment lookup failed: %v, %v", ids, err)
+	}
+	attacker, err := s.GetPrincipalForLearner(ctx, "L_attacker", []string{models.OAuthScopeLearner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err = s.PendingAssessmentIDs(ctx, attacker.TenantScope(), domain.ID, session.ID, domain.GraphVersion)
+	if err != nil {
+		t.Fatalf("foreign pending assessment lookup failed: %v", err)
+	}
+	if len(ids) != 0 {
+		t.Fatal("another learner's pending assessment leaked")
+	}
+	if _, err := s.PendingAssessmentIDs(ctx, models.TenantScope{}, domain.ID, session.ID, domain.GraphVersion); err == nil {
+		t.Fatal("missing tenant scope accepted")
+	}
+	out, err := preparePedagogicalTurn(ctx, deps, PreparePedagogicalTurnParams{DomainID: domain.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Attempt == nil || out.Attempt.ID != "voice-pending-1" || out.Attempt.TaskText != "Frozen question" || out.Provenance.ModelUpdated {
+		t.Fatal("pending assessment not recovered intact")
+	}
+	if _, err := preparePedagogicalTurn(ctx, deps, PreparePedagogicalTurnParams{Mode: "activity", DomainID: domain.ID}); err == nil {
+		t.Fatal("activity bypassed pending assessment")
+	}
+	makeAttempt("voice-pending-2")
+	if _, err := preparePedagogicalTurn(ctx, deps, PreparePedagogicalTurnParams{DomainID: domain.ID}); err == nil {
+		t.Fatal("ambiguous attempts silently resolved")
+	}
+	out, err = preparePedagogicalTurn(ctx, deps, PreparePedagogicalTurnParams{DomainID: domain.ID, AttemptID: "voice-pending-1"})
+	if err != nil || out.Attempt == nil || out.Attempt.ID != "voice-pending-1" {
+		t.Fatalf("explicit recovery failed: %v", err)
+	}
+}
