@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 
 	"tutor-mcp/assessment"
 	"tutor-mcp/models"
@@ -35,21 +36,21 @@ CREATE TRIGGER assessment_item_ids_immutable BEFORE UPDATE OF item_ids_json ON a
 FOR EACH ROW EXECUTE FUNCTION tutor_assessment_item_ids_immutable();
 `
 
-func (s *Store) SaveAssessmentItem(ctx context.Context, scope models.TenantScope, attemptID string, item models.AssessmentItemResponse) (string, error) {
+func (s *Store) SaveAssessmentItem(ctx context.Context, scope models.TenantScope, attemptID string, item models.AssessmentItemResponse) (models.AssessmentItemReceipt, error) {
+	var receipt models.AssessmentItemReceipt
 	if err := scope.Validate(); err != nil || scope.LearnerID == "" {
-		return "", store.ErrInvalidPrincipal
+		return receipt, store.ErrInvalidPrincipal
 	}
 	digest, err := hex.DecodeString(item.ResponseHash)
 	if err != nil || len(digest) != sha256.Size || hex.EncodeToString(digest) != item.ResponseHash {
-		return "", store.Invalid("invalid item response hash")
+		return receipt, store.Invalid("invalid item response hash")
 	}
 	if item.ResponseText != "" {
 		sum := sha256.Sum256([]byte(item.ResponseText))
 		if hex.EncodeToString(sum[:]) != item.ResponseHash {
-			return "", store.Invalid("item response hash mismatch")
+			return receipt, store.Invalid("item response hash mismatch")
 		}
 	}
-	var next string
 	err = s.WithTenantTx(ctx, scope, func(ctx context.Context, scoped store.Store) error {
 		tx := scoped.(*Store)
 		var owned int
@@ -67,17 +68,20 @@ func (s *Store) SaveAssessmentItem(ctx context.Context, scope models.TenantScope
 		if err != nil {
 			return err
 		}
-		for _, saved := range progress.Responses {
+		for i, saved := range progress.Responses {
 			if saved.ItemID == item.ItemID {
 				if saved != item {
-					return store.Invalid("item answer is already committed with different content")
+					return &store.ValidationError{Code: store.ValidationAssessmentItemConflict, Message: "item answer is already committed with different content"}
 				}
-				next = progress.NextItemID
+				receipt.ItemNumber, receipt.Repeated = i+1, true
+				if progress.NextItemID != "" {
+					receipt.NextItemID, receipt.NextItemNumber = progress.NextItemID, len(progress.Responses)+1
+				}
 				return nil
 			}
 		}
 		if item.ItemID == "" || item.ItemID != progress.NextItemID {
-			return store.Invalid("expected next item %q", progress.NextItemID)
+			return &store.ValidationError{Code: store.ValidationAssessmentItemOrder, Message: fmt.Sprintf("expected next item %q", progress.NextItemID)}
 		}
 		responses := append(progress.Responses, item)
 		raw, err := json.Marshal(responses)
@@ -103,10 +107,14 @@ func (s *Store) SaveAssessmentItem(ctx context.Context, scope models.TenantScope
 		if err := requireAssessmentTransition(result); err != nil {
 			return err
 		}
+		receipt.ItemNumber = len(responses)
 		if len(responses) < len(a.ItemIDs) {
-			next = a.ItemIDs[len(responses)]
+			receipt.NextItemID, receipt.NextItemNumber = a.ItemIDs[len(responses)], len(responses)+1
 		}
 		return nil
 	})
-	return next, err
+	if err != nil {
+		return models.AssessmentItemReceipt{}, err
+	}
+	return receipt, nil
 }

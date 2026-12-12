@@ -31,5 +31,17 @@ Production Railway logs show successful prepare_pedagogical_turn at 20:16:05 and
 
 The server can confirm receipt of each item after persistence. Confirming that ChatGPT Voice sends these calls before asking the next question requires a separate client test.
 
+## Checking a Voice session in the logs
+
+Filter the service logs to `MCP tool completed` and the test interval. Use `request_id` for one call and `assessment_ref` to follow an attempt across calls and reconnects. The reference is a tenant-scoped pseudonym derived from the server-generated attempt ID. It appears on successful calls that return an attempt.
+
+- `turn_mode` records `context` or `activity`. The `*_provided` and `conversation_transport_bound` flags distinguish explicit arguments, MCP conversation metadata and a transport binding. `finalize_items` records the submit option.
+- `item_saved` reports a committed response and its one-based `item_number`. `next_item_number` identifies where to continue. `ready_to_finalize` confirms all items are saved.
+- `item_already_committed` confirms the same answer was saved earlier. `idempotent_replay` serves a cached receipt and identifies its original action in `replayed_action`. Neither represents a new write. Item positions may be absent from receipts cached before diagnostics were added.
+- `attempt_recovered` includes the pending attempt's status and, for multi-item assessments, the saved count and next position. `items_finalized`, `answer_submitted`, `attempt_evaluated` and `attempt_cancelled` report the corresponding transitions. `unbound_observation_saved` reports a learning observation without an assessment.
+- `failure_code` reports a fixed reason such as `conversation_id_missing`, `pending_assessment`, `item_out_of_order` or `items_missing`. A failed call does not report a successful action.
+
+The completion event excludes raw IDs, arguments, answers, content hashes, rubrics, scores, tokens and idempotency keys. These logs cover requests received by the server. Use the Voice session itself to check what the client said and when it spoke.
+
 ## Rollout
 Implement and test on a separate branch from production feature/backup-export. Preserve production data and backups. Do not change the live learner model based on a reconstructed rubric or deploy untested changes.

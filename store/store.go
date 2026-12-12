@@ -344,7 +344,7 @@ type InteractionStore interface {
 
 // AssessmentItemStore commits one answer in the frozen attempt order.
 type AssessmentItemStore interface {
-	SaveAssessmentItem(ctx context.Context, scope models.TenantScope, attemptID string, item models.AssessmentItemResponse) (nextItemID string, err error)
+	SaveAssessmentItem(ctx context.Context, scope models.TenantScope, attemptID string, item models.AssessmentItemResponse) (models.AssessmentItemReceipt, error)
 }
 
 // AssessmentStore persists the pre-declared task/rubric and its subsequent

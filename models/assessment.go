@@ -106,3 +106,12 @@ type AssessmentItemProgress struct {
 	Responses  []AssessmentItemResponse `json:"responses,omitempty"`
 	NextItemID string                   `json:"next_item_id,omitempty"`
 }
+
+// AssessmentItemReceipt records the position and effect of accepting an item.
+// Positions are one-based. NextItemNumber is zero when all items are saved.
+type AssessmentItemReceipt struct {
+	ItemNumber     int
+	NextItemID     string
+	NextItemNumber int
+	Repeated       bool
+}

@@ -271,6 +271,7 @@ func registerSubmitAssessmentAttempt(server *mcp.Server, deps *Deps) {
 		var responseHash string
 		if params.FinalizeItems {
 			if params.ItemID != "" || params.LearnerResponse != "" || params.ResponseContentHash != "" {
+				markAssessmentFailure(ctx, "invalid_finalization_arguments")
 				r, _ := errorResult("finalize_items accepts only the attempt ID and idempotency key")
 				return r, nil, nil
 			}
@@ -299,8 +300,9 @@ func registerSubmitAssessmentAttempt(server *mcp.Server, deps *Deps) {
 				return r, nil, nil
 			}
 			item := models.AssessmentItemResponse{ItemID: params.ItemID, ResponseText: params.LearnerResponse, ResponseHash: responseHash}
-			next, err := items.SaveAssessmentItem(ctx, learnerTenantScope(ctx, learnerID), params.AttemptID, item)
+			saved, err := items.SaveAssessmentItem(ctx, learnerTenantScope(ctx, learnerID), params.AttemptID, item)
 			if err != nil {
+				markAssessmentValidationFailure(ctx, err)
 				if message, ok := storeport.ValidationMessage(err); ok {
 					r, _ := errorResult(message)
 					return r, nil, nil
@@ -310,11 +312,13 @@ func registerSubmitAssessmentAttempt(server *mcp.Server, deps *Deps) {
 			}
 			r, _ := jsonResult(map[string]any{
 				"attempt_id": params.AttemptID, "item_id": params.ItemID, "item_committed": true, "status": models.AssessmentAttemptPrepared,
-				"response_content_hash": responseHash, "next_item_id": next, "ready_to_finalize": next == "",
+				"response_content_hash": responseHash, "next_item_id": saved.NextItemID, "ready_to_finalize": saved.NextItemID == "",
+				"item_number": saved.ItemNumber, "next_item_number": saved.NextItemNumber, "item_already_committed": saved.Repeated,
 			})
 			return r, nil, nil
 		}
 		if err := deps.Store.SubmitAssessmentAttempt(ctx, learnerID, params.AttemptID, params.LearnerResponse, responseHash, time.Now().UTC()); err != nil {
+			markAssessmentValidationFailure(ctx, err)
 			if message, ok := storeport.ValidationMessage(err); ok {
 				r, _ := errorResult(message)
 				return r, nil, nil

@@ -341,7 +341,7 @@ func (s *Store) SubmitAssessmentAttempt(ctx context.Context, learnerID, attemptI
 				return err
 			}
 			if len(progress.Responses) != len(attempt.ItemIDs) {
-				return store.Invalid("commit all frozen items before finalizing the assessment")
+				return &store.ValidationError{Code: store.ValidationAssessmentItemsMissing, Message: "commit all frozen items before finalizing the assessment"}
 			}
 			responseText, responseHash = attempt.ResponseText, attempt.ResponseContentHash
 		} else if responseText == "" && responseHash == "" {

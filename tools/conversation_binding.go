@@ -29,10 +29,12 @@ func conversationBindingMiddleware() mcp.Middleware {
 			}
 			id, valid := raw.(string)
 			if !valid || id == "" || len(id) > 128 || strings.TrimSpace(id) != id || strings.IndexFunc(id, unicode.IsControl) >= 0 {
+				markAssessmentFailure(ctx, "invalid_conversation_metadata")
 				failure, _ := errorResult("invalid conversation metadata")
 				return failure, nil
 			}
 			if bound := storeport.ConversationID(ctx); bound != "" && bound != id {
+				markAssessmentFailure(ctx, "conversation_mismatch")
 				failure, _ := errorResult("conversation metadata does not match the transport binding")
 				return failure, nil
 			}

@@ -185,6 +185,7 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 	}
 	if bound := storeport.ConversationID(ctx); bound != "" {
 		if in.ConversationID != "" && in.ConversationID != bound {
+			markAssessmentFailure(ctx, "conversation_mismatch")
 			return nil, storeport.Invalid("conversation does not match this MCP session")
 		}
 		in.ConversationID = bound
@@ -291,9 +292,11 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 				return nil, err
 			}
 			if mode == "activity" && len(ids) != 0 {
+				markAssessmentFailure(ctx, "pending_assessment")
 				return nil, storeport.Invalid("pending assessments must be resumed in context mode and resolved before requesting another activity: %s", strings.Join(ids, ", "))
 			}
 			if len(ids) > 1 {
+				markAssessmentFailure(ctx, "ambiguous_assessment")
 				return nil, storeport.Invalid("multiple pending assessments in active session; select an explicit attempt_id: %s", strings.Join(ids, ", "))
 			}
 			if len(ids) == 1 {
@@ -307,9 +310,11 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 			return nil, err
 		}
 		if attempt.DomainID != domain.ID || attempt.CurriculumInvalidatedVersion != 0 || (attempt.CurriculumVersion != 0 && attempt.CurriculumVersion != snapshot.Version) {
+			markAssessmentFailure(ctx, "assessment_curriculum_mismatch")
 			return nil, storeport.Invalid("assessment does not match the selected curriculum")
 		}
 		if mode == "activity" && (attempt.Status == models.AssessmentAttemptPrepared || attempt.Status == models.AssessmentAttemptSubmitted) {
+			markAssessmentFailure(ctx, "pending_assessment")
 			return nil, storeport.Invalid("pending assessment %s must be resumed in context mode and resolved before requesting another activity", attempt.ID)
 		}
 		if !json.Valid([]byte(attempt.RubricJSON)) {

@@ -25,6 +25,7 @@ func ToolCallDeadlineMiddleware(timeout time.Duration) mcp.Middleware {
 			defer cancel()
 			result, err := next(deadlineCtx, method, req)
 			if errors.Is(context.Cause(deadlineCtx), errToolCallDeadline) {
+				markAssessmentFailure(ctx, "tool_call_timeout")
 				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "tool call exceeded the server deadline; retry a mutation only by reusing its original idempotency_key"}}, StructuredContent: map[string]any{"error": "tool_call_timeout", "retry_with_original_idempotency_key_only": true}, IsError: true}, nil
 			}
 			return result, err
