@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"tutor-mcp/assessment"
 	"tutor-mcp/auth"
 	"tutor-mcp/memory"
 	"tutor-mcp/models"
@@ -315,6 +316,14 @@ func preparePedagogicalTurn(ctx context.Context, deps *Deps, in PreparePedagogic
 			return nil, errors.New("invalid stored assessment rubric")
 		}
 		out.Attempt = &models.PedagogicalTurnAttempt{ID: attempt.ID, DomainID: attempt.DomainID, Concept: attempt.ConceptID, SessionID: attempt.SessionID, DecisionID: attempt.DecisionID, CurriculumVersion: attempt.CurriculumVersion, Status: attempt.Status, TaskText: attempt.TaskText, TaskHash: attempt.TaskContentHash, ActivityID: attempt.ActivityID, ActivityVersion: attempt.ActivityVersion, ActivityType: attempt.ActivityType, Observable: attempt.Observable, PassingScore: attempt.PassingScore, EventProtocol: attempt.EventProtocol, Competency: json.RawMessage(attempt.CurriculumConceptJSON), OutcomeIDs: json.RawMessage(attempt.OutcomeIDsJSON), Rubric: json.RawMessage(attempt.RubricJSON), ResponseText: attempt.ResponseText, ResponseHash: attempt.ResponseContentHash, SubmittedAt: attempt.SubmittedAt}
+		items, err := assessment.AttemptItemProgress(attempt)
+		if err != nil {
+			return nil, err
+		}
+		if items != nil {
+			out.Attempt.Items = items
+			out.Attempt.ResponseText = ""
+		}
 		focus, focusSource = attempt.ConceptID, "assessment_attempt"
 	}
 	observations, err := deps.Store.GetRecentInteractionsByDomain(ctx, principal.LearnerID, domain.ID, pedagogicalTurnObservationLimit+1)

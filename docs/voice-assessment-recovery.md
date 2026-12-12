@@ -22,5 +22,14 @@ Production Railway logs show successful prepare_pedagogical_turn at 20:16:05 and
 
 `TestStreamableHTTPClientCompletesTutoringLoop` opens a new connection after preparing the assessment, after submitting the response, and before retrying grading. It checks recovery of the original task and rubric, refuses to advance while the attempt is pending, and verifies that the retry creates only one graded observation. The test exercises the server contract for an unbound client. Per-item capture and the ChatGPT voice transport need their own end-to-end checks.
 
+## Multi-item server protocol
+
+1. Freeze the complete task and rubric with an ordered `item_ids` list in `prepare_assessment_attempt`. Use the returned `attempt_id` and `next_item_id`.
+2. Call `submit_assessment_attempt` with that attempt ID, the current `item_id`, the exact response or its integrity hash, and an idempotency key. Advance only after `item_committed` is confirmed. An identical retry is safe. Changing a committed answer or submitting a later item early is rejected.
+3. After reconnecting, call `prepare_pedagogical_turn` in context mode. Its `attempt.item_progress` contains the IDs, committed answers still available under retention, and the next item. Keep the original task and rubric.
+4. When `ready_to_finalize` is true, call `submit_assessment_attempt` with `attempt_id`, `finalize_items: true`, and an idempotency key. The server submits the ordered saved responses as one attempt. Grade the frozen rubric through `record_interaction` as usual.
+
+The server can confirm receipt of each item after persistence. Confirming that ChatGPT Voice sends these calls before asking the next question requires a separate client test.
+
 ## Rollout
 Implement and test on a separate branch from production feature/backup-export. Preserve production data and backups. Do not change the live learner model based on a reconstructed rubric or deploy untested changes.

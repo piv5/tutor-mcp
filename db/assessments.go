@@ -13,6 +13,7 @@ import (
 
 	"tutor-mcp/assessment"
 	"tutor-mcp/models"
+	"tutor-mcp/store"
 )
 
 var ErrAssessmentStateConflict = errors.New("assessment attempt state conflict")
@@ -24,7 +25,7 @@ const assessmentColumns = `id, learner_id, domain_id, concept_id, session_id,
        evaluator_id, evaluation_method, evaluation_provenance_json,
        trusted_evaluation, created_at, submitted_at, evaluated_at, cancelled_at,
        decision_id, curriculum_version, curriculum_concept_json, outcome_ids_json, curriculum_invalidated_version,
-       event_protocol, prior_exposure_at`
+       event_protocol, prior_exposure_at, item_ids_json`
 
 // assessmentEvidenceColumns deliberately derives effective trust at the read
 // boundary. Both the single-concept and batched evidence paths use this exact
@@ -88,7 +89,7 @@ const assessmentEvidenceColumnsPrefix = `a.id, a.learner_id, a.domain_id, a.conc
 const assessmentEvidenceColumnsSuffix = ` AS trusted_evaluation,
        a.created_at, a.submitted_at, COALESCE(j.created_at, a.evaluated_at) AS evaluated_at, a.cancelled_at,
        a.decision_id, a.curriculum_version, a.curriculum_concept_json, a.outcome_ids_json, a.curriculum_invalidated_version,
-       a.event_protocol, a.prior_exposure_at`
+       a.event_protocol, a.prior_exposure_at, a.item_ids_json`
 
 func (s *Store) CreateAssessmentAttempt(ctx context.Context, a *models.AssessmentAttempt) error {
 	return s.inTx(ctx, nil, func(txs *Store) error { return txs.createAssessmentAttempt(ctx, a) })
@@ -169,21 +170,32 @@ func (s *Store) createAssessmentAttempt(ctx context.Context, a *models.Assessmen
 			return fmt.Errorf("create assessment attempt: decision contract mismatch")
 		}
 	}
+	if err := assessment.ValidateAttemptItemIDs(a.ItemIDs); err != nil {
+		return err
+	}
 	if a.OutcomeIDsJSON == "" {
 		a.OutcomeIDsJSON = "[]"
+	}
+	itemIDsJSON := "[]"
+	if len(a.ItemIDs) != 0 {
+		raw, err := json.Marshal(a.ItemIDs)
+		if err != nil {
+			return err
+		}
+		itemIDsJSON = string(raw)
 	}
 	_, err = s.exec(ctx, `INSERT INTO assessment_attempts
 		(id, learner_id, domain_id, concept_id, tenant_id, enrollment_id, formation_concept_id,
 		 session_id, activity_id,
 		 activity_version, activity_type, observable, task_text,
 		 task_content_hash, rubric_json, passing_score, status, created_at,
-		 decision_id, curriculum_version, curriculum_concept_json, outcome_ids_json, event_protocol)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 decision_id, curriculum_version, curriculum_concept_json, outcome_ids_json, event_protocol, item_ids_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.ID, a.LearnerID, a.DomainID, a.ConceptID,
 		scope.TenantID, scope.EnrollmentID, scope.FormationConceptID, nullString(a.SessionID),
 		a.ActivityID, a.ActivityVersion, a.ActivityType, a.Observable,
 		nullString(a.TaskText), a.TaskContentHash, a.RubricJSON, a.PassingScore,
-		string(a.Status), a.CreatedAt.UTC(), nullString(a.DecisionID), a.CurriculumVersion, a.CurriculumConceptJSON, a.OutcomeIDsJSON, a.EventProtocol)
+		string(a.Status), a.CreatedAt.UTC(), nullString(a.DecisionID), a.CurriculumVersion, a.CurriculumConceptJSON, a.OutcomeIDsJSON, a.EventProtocol, itemIDsJSON)
 	if err != nil {
 		return fmt.Errorf("create assessment attempt: %w", err)
 	}
@@ -225,6 +237,7 @@ func scanAssessmentValues(scanner assessmentScanner) (*models.AssessmentAttempt,
 	var submittedAt, cancelledAt sql.NullTime
 	var evaluatedAt, priorExposureAt strictAssessmentTime
 	var passed, trusted int
+	var itemIDsJSON string
 	if err := scanner.Scan(
 		&a.ID, &a.LearnerID, &a.DomainID, &a.ConceptID, &sessionID,
 		&a.ActivityID, &a.ActivityVersion, &a.ActivityType, &a.Observable,
@@ -233,9 +246,12 @@ func scanAssessmentValues(scanner assessmentScanner) (*models.AssessmentAttempt,
 		&evaluatorID, &method, &provenance, &trusted, &a.CreatedAt,
 		&submittedAt, &evaluatedAt, &cancelledAt,
 		&decisionID, &a.CurriculumVersion, &a.CurriculumConceptJSON, &a.OutcomeIDsJSON, &a.CurriculumInvalidatedVersion,
-		&a.EventProtocol, &priorExposureAt,
+		&a.EventProtocol, &priorExposureAt, &itemIDsJSON,
 	); err != nil {
 		return nil, fmt.Errorf("get assessment attempt: %w", err)
+	}
+	if err := json.Unmarshal([]byte(itemIDsJSON), &a.ItemIDs); err != nil {
+		return nil, fmt.Errorf("read assessment items: %w", err)
 	}
 	a.SessionID = sessionID.String
 	a.DecisionID = decisionID.String
@@ -282,9 +298,6 @@ func (f *strictAssessmentTime) Scan(src any) error {
 }
 
 func (s *Store) SubmitAssessmentAttempt(ctx context.Context, learnerID, attemptID, responseText, responseHash string, now time.Time) error {
-	if responseText == "" && responseHash == "" {
-		return fmt.Errorf("submit assessment attempt: response text or content hash is required")
-	}
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
@@ -318,6 +331,21 @@ func (s *Store) SubmitAssessmentAttempt(ctx context.Context, learnerID, attemptI
 		attempt, err := txs.GetAssessmentAttemptForUpdate(ctx, learnerID, attemptID)
 		if err != nil {
 			return err
+		}
+		if len(attempt.ItemIDs) != 0 {
+			if responseText != "" || responseHash != "" {
+				return store.Invalid("use finalize_items to submit the saved item responses")
+			}
+			progress, err := assessment.AttemptItemProgress(attempt)
+			if err != nil {
+				return err
+			}
+			if len(progress.Responses) != len(attempt.ItemIDs) {
+				return store.Invalid("commit all frozen items before finalizing the assessment")
+			}
+			responseText, responseHash = attempt.ResponseText, attempt.ResponseContentHash
+		} else if responseText == "" && responseHash == "" {
+			return store.Invalid("finalize_items requires a multi-item assessment")
 		}
 		var prior any
 		if attempt.EventProtocol == models.LearningEventProtocol {

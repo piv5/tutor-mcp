@@ -1983,6 +1983,7 @@ END;`,
 	out = append(out, migration{Version: "0089_drop_membership_mfa_and_invitations", Body: sqliteDropMembershipMFAAndInvitationsMigration})
 	out = append(out, migration{Version: "0090_domain_phase_history", Body: sqlitePhaseHistoryMigration})
 	out = append(out, migration{Version: "0091_domain_phase_history_integrity", Body: sqlitePhaseHistoryIntegrityMigration})
+	out = append(out, migration{Version: "0092_assessment_items", Body: sqliteAssessmentItemsMigration})
 	markRemovedAlterColumns(out)
 	return out
 }

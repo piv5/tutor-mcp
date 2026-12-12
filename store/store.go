@@ -342,6 +342,11 @@ type InteractionStore interface {
 	GetRecentConceptsInDomain(ctx context.Context, learnerID, domainID string, limit int) ([]string, error)
 }
 
+// AssessmentItemStore commits one answer in the frozen attempt order.
+type AssessmentItemStore interface {
+	SaveAssessmentItem(ctx context.Context, scope models.TenantScope, attemptID string, item models.AssessmentItemResponse) (nextItemID string, err error)
+}
+
 // AssessmentStore persists the pre-declared task/rubric and its subsequent
 // response/evaluation as an explicit state machine. TrustedEvaluation is
 // assigned by a server-side evaluator boundary, not by MCP callers.
