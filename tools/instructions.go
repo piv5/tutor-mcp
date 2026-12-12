@@ -12,7 +12,7 @@ const ServerInstructions = `Tutor MCP tracks mastery and chooses what to practis
 2. Session: reuse the session_id returned by start_learning_session until it closes or expires.
 3. Activity: call prepare_pedagogical_turn(mode="activity", domain_id, idempotency_key). Follow decision.pedagogical_contract. Keep audit_rationale internal and include interpretation_brief when requested.
 4. Before showing a graded task, freeze it with prepare_assessment_attempt(decision_id).
-5. After the learner commits an answer, call complete_assessment_turn with the answer and frozen-rubric scores. Set prepare_next=true to receive the next decision. For multiple items, save each with submit_assessment_attempt(item_id), then pass finalize_items=true. Use record_interaction for observations without an attempt. Record delivered feedback or instruction with record_learning_event after showing it.
+5. After the learner commits an answer, call complete_assessment_turn with the answer and frozen-rubric scores. Request the next decision in the same call when continuing. For multiple items, save each with submit_assessment_attempt(item_id), then pass finalize_items=true. Use record_interaction for observations without an attempt. Record delivered feedback or instruction with record_learning_event after showing it.
 6. Close: call record_affect and record_session_close.
 
 Use a fresh idempotency_key for each mutation. Reuse it for an identical retry.
