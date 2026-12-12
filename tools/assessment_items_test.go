@@ -73,7 +73,10 @@ func TestMultipartAssessmentResumesAtNextFrozenItem(t *testing.T) {
 	}, true)
 
 	// callTool uses a fresh MCP connection and sends no conversation or attempt ID.
-	call(learner, "get_conversation_context", map[string]any{}, true)
+	unbound := decodeResult(t, call(learner, "get_conversation_context", map[string]any{}, false))
+	if unbound["selection_reason"] != "conversation_unbound" || unbound["domain_id"] != "" {
+		t.Fatalf("unexpected unbound context: %v", unbound)
+	}
 	call(learner, "prepare_pedagogical_turn", map[string]any{"domain_id": domain.ID, "mode": "activity"}, true)
 	recovered := call(learner, "prepare_pedagogical_turn", map[string]any{"domain_id": domain.ID}, false)
 	var turn models.PedagogicalTurn
@@ -151,7 +154,7 @@ func TestMultipartAssessmentResumesAtNextFrozenItem(t *testing.T) {
 		{"failure_code": "item_out_of_order", "assessment_ref": nil, "assessment_action": nil},
 		{"failure_code": "item_already_committed", "assessment_ref": nil},
 		{"failure_code": "items_missing", "assessment_ref": nil, "finalize_items": true},
-		{"failure_code": "conversation_id_missing", "conversation_id_provided": false},
+		{"tool": "get_conversation_context", "outcome": "succeeded", "conversation_id_provided": false},
 		{"failure_code": "pending_assessment", "turn_mode": "activity"},
 		{"assessment_action": "attempt_recovered", "assessment_ref": ref, "turn_mode": "context", "attempt_id_provided": false, "next_item_number": float64(3), "saved_item_count": float64(2)},
 		{"assessment_action": "item_saved", "assessment_ref": ref, "item_number": float64(3), "next_item_number": nil, "ready_to_finalize": true},
