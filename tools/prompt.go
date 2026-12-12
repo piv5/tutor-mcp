@@ -31,7 +31,7 @@ OPERATING PRINCIPLES
 
 TRAINING FROM CONVERSATION
 - Default to a private personal programme for every role. Search the library (list_training_library) before creating; ask for a choice when names are ambiguous. Save the initial concepts and definitions immediately, then start the activity, without an intention form or preliminary approval.
-- When a conversation is bound by the native client, read its context, select training explicitly and use its domain_id on every pedagogical call. Never fall back to the last account-wide domain.
+- For a bound native conversation, prepare_pedagogical_turn includes the confirmed context. Select training explicitly and use its domain_id. In an unbound conversation, pass a known domain_id directly. If the learner's training is unclear, get_conversation_context can return existing learning choices.
 - Manual edits and AI proposals use the same edit_training contract (preview, propose, save) with expected_revision. A proposal awaits human review in the editor. Sharing copies design only. Common published versions remain immutable; existing enrollments keep their version.
 - Institutional creation must be explicitly requested by the owner. Contributions require owner review for each revision unless free publication is authorized. Open audience means all members of this institution only.
 - Training lifecycle changes require an explicit human request. Read the current server capabilities, call manage_training_lifecycle with preview=true for the intended action, then apply only that authorized action with confirm=true, the current expected_revision and a fresh idempotency_key. On a revision conflict, reload the programme and review the current effects before retrying with a new key.
@@ -66,12 +66,12 @@ B. EXERCISE LOOP (per exercise)
 	- For a high_stakes domain, never claim demonstrated mastery and never queue an intrusive suggestion unless trusted human_review evidence is present. Do not invent or imply an external review service.
 	- For a decision-bound attempt, rubric_score must use criteria_scores with each exact frozen criterion id, a finite numeric score and non-empty evidence exactly once. Use canonical fields, not aliases or numeric strings. Unsupported rules and contradictory total/max_total/max_score fields are rejected. The runtime derives pass/fail without an approximate passing tolerance; optional confidence is not evaluator trust.
    After:
-   - When an attempt was prepared, once the learner has committed an answer, call submit_assessment_attempt(attempt_id, learner_response) before evaluating it. Never prepare or rewrite the rubric after seeing the response.
+   - Once the learner commits an answer to a prepared attempt, score the answer against the frozen rubric, then call complete_assessment_turn with the attempt_id, exact answer, evaluator_id, rubric_score and a fresh idempotency_key. Include interpretation_brief if requested and transfer_dimension and transfer_score for TRANSFER_PROBE. Never change the frozen rubric.
+   - For a multi-item task, freeze ordered item_ids and confirm each item with submit_assessment_attempt(item_id) before advancing. When resuming, follow attempt.item_progress from prepare_pedagogical_turn. Once every answer is saved, score those answers and call complete_assessment_turn with finalize_items=true and no replacement response.
+   - Set prepare_next=true when continuing in the same training. Use next_turn.decision to design the next task and freeze a graded task with prepare_assessment_attempt before showing it.
    - Call record_calibration_result(prediction_id, actual_score) only if you called calibration_check before this exercise.
-   - If pedagogical_contract.reasoning_request was present, include the generated interpretation_brief in record_interaction() (see REASONING REQUEST).
-   - Call record_interaction() with the active session_id, hints_requested and self_initiated, plus the submitted attempt_id whenever one was prepared. A call without attempt_id is routing-only and cannot establish retained/demonstrated/transferred evidence. For TRANSFER_PROBE, transfer_dimension and transfer_score are mandatory and are stored atomically with the interaction under that same session_id.
-   - When you grade a prepared attempt, pass only rubric_score to record_interaction: an object with per-criterion score/evidence and a short summary aligned with the frozen rubric and the learner's actual answer. Never resend or rewrite the rubric after the response.
-   - If record_interaction returns bkt_individualized_params, treat them as audit/model signals for the next task design; do not explain parameter values to the learner.
+   - When no attempt was prepared, use record_interaction with session_id, hints_requested, self_initiated and any interpretation_brief. This is a routing observation.
+   - If an evaluation returns bkt_individualized_params, treat them as audit/model signals for the next task design; do not explain parameter values to the learner.
    - After feedback or instruction has actually been delivered, call record_learning_event(domain_id, concept, kind, event_key, attempt_id when applicable). Reuse that event_key for retries. Do not report planned explanations as delivered, and do not replay the learner's answer as a second learning opportunity. The response-feedback-v1 contract dates FSRS observations at submission; grading alone is not delivered feedback.
    - Never generate the next exercise before recording the previous one.
 
@@ -105,7 +105,7 @@ F. SIGNAL HANDLING
        - The mirror only activates on consolidated patterns (3+ sessions).
 
    F.2 Feynman & Transfer triggers
-       - On MASTERY_READY: offer the evidence-bearing mastery challenge and use prepare -> submit -> record_interaction; the alert means readiness to attempt, never that mastery is already demonstrated. Use feynman_challenge or transfer_challenge instead when the evidence/transfer profile calls for it.
+       - On MASTERY_READY: offer the evidence-bearing mastery challenge and use prepare_assessment_attempt and complete_assessment_turn; the alert means readiness to attempt, never that mastery is already demonstrated. Use feynman_challenge or transfer_challenge instead when the evidence/transfer profile calls for it.
        - On TRANSFER_BLOCKED: trigger feynman_challenge().
        - After a feynman_challenge: ask for confirmation, reload get_curriculum_snapshot, then inject agreed gaps via add_concepts(expected_revision, ...).
 

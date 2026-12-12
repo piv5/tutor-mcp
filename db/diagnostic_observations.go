@@ -5,9 +5,11 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
+	assessmentrules "tutor-mcp/assessment"
 	"tutor-mcp/models"
 	storeport "tutor-mcp/store"
 )
@@ -36,7 +38,7 @@ func (s *Store) ListQualifiedDiagnosticObservationsInDomain(ctx context.Context,
 		return observations, err
 	}
 	rows, err := s.query(ctx,
-		`SELECT i.concept, i.success, i.created_at
+		`SELECT i.concept, i.success, i.created_at, a.rubric_json, a.score
 		 FROM `+currentInteractionsSQL+` i
 		 JOIN assessment_attempts a
 		   ON a.id = i.assessment_attempt_id
@@ -61,8 +63,22 @@ func (s *Store) ListQualifiedDiagnosticObservationsInDomain(ctx context.Context,
 	for rows.Next() {
 		var observation models.DiagnosticObservation
 		var observedAt flexTime
-		if err := rows.Scan(&observation.Concept, &observation.Success, &observedAt); err != nil {
+		var rubricJSON sql.NullString
+		var score sql.NullFloat64
+		if err := rows.Scan(&observation.Concept, &observation.Success, &observedAt, &rubricJSON, &score); err != nil {
 			return nil, fmt.Errorf("scan qualified diagnostic observation: %w", err)
+		}
+		if rubricJSON.Valid && score.Valid {
+			if rubric, err := assessmentrules.ParseRubric(rubricJSON.String); err == nil {
+				maximum := 0.0
+				for _, criterion := range rubric.Criteria {
+					maximum += criterion.MaxScore
+				}
+				if maximum > 0 && score.Float64 >= 0 && score.Float64 <= maximum {
+					ratio := score.Float64 / maximum
+					observation.ScoreRatio = &ratio
+				}
+			}
 		}
 		observation.ObservedAt = observedAt.Time.UTC()
 		observations = append(observations, observation)

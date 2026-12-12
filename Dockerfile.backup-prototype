@@ -1,7 +1,7 @@
 # EXPERIMENTAL ONLY: backup tooling image for isolated testing.
 # Does not change the production Dockerfile or configure any backup job.
 # The service must not run backup-hobby-offline.sh while it is writing.
-FROM golang:1.26.11 AS build
+FROM golang:1.26.12 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

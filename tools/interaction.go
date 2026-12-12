@@ -22,6 +22,7 @@ import (
 
 type RecordInteractionParams struct {
 	IdempotentMutationParams
+	deriveSuccess        bool            // The bundled assessment call has no caller-supplied success flag.
 	Concept              string          `json:"concept" jsonschema:"the concept being practiced"`
 	ActivityType         string          `json:"activity_type" jsonschema:"evidence-bearing activity type; with attempt_id, the type of the prepared attempt"`
 	Success              bool            `json:"success" jsonschema:"whether the exercise was completed successfully"`
@@ -53,7 +54,11 @@ func registerRecordInteraction(server *mcp.Server, deps *Deps) {
 	addTool(server, deps, &mcp.Tool{
 		Name:        "record_interaction",
 		Description: "Record an observed result and update the learner model. For assessment evidence, pass a submitted attempt_id: the server loads its pre-frozen rubric, derives success from criterion scores, and completes the evaluation atomically with the interaction. Calls without attempt_id remain explicit unverified routing observations and cannot establish retained, demonstrated, or transferred evidence.",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, params RecordInteractionParams) (*mcp.CallToolResult, any, error) {
+	}, recordInteractionHandler(deps))
+}
+
+func recordInteractionHandler(deps *Deps) mcp.ToolHandlerFor[RecordInteractionParams, any] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, params RecordInteractionParams) (*mcp.CallToolResult, any, error) {
 		learnerID, err := getLearnerID(ctx)
 		if err != nil {
 			logAuthFailure(deps, "record_interaction", err)
@@ -273,7 +278,7 @@ func registerRecordInteraction(server *mcp.Server, deps *Deps) {
 				r, _ := errorResult(err.Error())
 				return r, nil, nil
 			}
-			if params.Success != assessmentPassed {
+			if !params.deriveSuccess && params.Success != assessmentPassed {
 				r, _ := errorResult("success contradicts the outcome derived from the frozen rubric")
 				return r, nil, nil
 			}
@@ -417,7 +422,7 @@ func registerRecordInteraction(server *mcp.Server, deps *Deps) {
 		}
 		r, _ := jsonResult(payload)
 		return r, nil, nil
-	})
+	}
 }
 
 func normalizeTransferEvidence(activityType, dimension string, score *float64, sessionID string) (string, error) {

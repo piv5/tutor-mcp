@@ -133,7 +133,7 @@ func registerTransferChallenge(server *mcp.Server, deps *Deps) {
 				"The goal: verify that the learner can apply this concept in a context they have never seen.\n\n"+
 				"Before showing it, freeze the task and rubric with prepare_assessment_attempt "+
 				"using activity_type=TRANSFER_PROBE. After the learner responds, call "+
-				"submit_assessment_attempt, then record_interaction with the attempt_id, "+
+				"complete_assessment_turn with the attempt_id, committed answer, "+
 				"criterion scores, transfer_dimension and transfer_score.",
 			concept, contextType,
 		)

@@ -12,7 +12,19 @@ import (
 // is written for the MCP caller and contains only the caller's own input or a
 // fixed explanation, never driver output, SQL, filesystem paths or another
 // account's data, so transports may return it verbatim.
-type ValidationError struct{ Message string }
+type ValidationError struct {
+	Message string
+	Code    ValidationCode
+}
+
+// ValidationCode identifies specific rejections without exposing the message.
+type ValidationCode string
+
+const (
+	ValidationAssessmentItemOrder    ValidationCode = "item_out_of_order"
+	ValidationAssessmentItemConflict ValidationCode = "item_already_committed"
+	ValidationAssessmentItemsMissing ValidationCode = "items_missing"
+)
 
 func (e *ValidationError) Error() string { return e.Message }
 

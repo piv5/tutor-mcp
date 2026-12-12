@@ -1,6 +1,6 @@
 # Production candidate: keep Tutor entrypoint and UID, add read-only backup utilities.
 # Backup is NOT automatically run; no secrets are baked into the image.
-FROM golang:1.26.11 AS build
+FROM golang:1.26.12 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

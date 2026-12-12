@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"tutor-mcp/auth"
@@ -45,7 +46,7 @@ var trainingTools = map[string]trainingToolSpec{
 		fields:      "training_id", read: true, contributionCompatible: true,
 	},
 	"get_conversation_context": {
-		description: "Read this account's confirmed active training and revision for conversation_id. Always use its explicit domain_id for teaching and observations.",
+		description: "Read the confirmed training and revision for this conversation. Without a conversation identifier, returns existing learning choices without selecting any. For unbound ChatGPT sessions pass the chosen domain_id directly to prepare_pedagogical_turn.",
 		fields:      "conversation_id", read: true,
 	},
 	"select_conversation_training": {
@@ -248,10 +249,28 @@ func registerTrainingTools(server *mcp.Server, deps *Deps) {
 			}
 			if bound := storeport.ConversationID(ctx); bound != "" && (name == "get_conversation_context" || name == "select_conversation_training") {
 				if in.ConversationID != "" && in.ConversationID != bound {
+					markAssessmentFailure(ctx, "conversation_mismatch")
 					r, _ := errorResult("conversation does not match this MCP session")
 					return r, nil, nil
 				}
 				in.ConversationID = bound
+			}
+			if name == "get_conversation_context" && strings.TrimSpace(in.ConversationID) == "" {
+				choices := models.ResumeTrainingChoices{Items: []models.TrainingContext{}}
+				if resolver, ok := deps.Store.(storeport.ResumeTrainingStore); ok {
+					choices, err = resolver.ResolveResumeTrainings(ctx, p, "", "")
+				}
+				if err != nil {
+					r, _ := trainingErrorResult(deps, err)
+					return r, nil, nil
+				}
+				r, _ := jsonResult(map[string]any{
+					"conversation_id": "", "training_id": "", "domain_id": "",
+					"revision": "", "selection_version": 0, "name": "",
+					"needs_selection": true, "selection_reason": "conversation_unbound",
+					"training_choices": choices.Items, "training_choices_has_more": choices.HasMore,
+				})
+				return r, nil, nil
 			}
 			request, err := trainingRequest(action, in)
 			if err != nil {
@@ -269,6 +288,9 @@ func registerTrainingTools(server *mcp.Server, deps *Deps) {
 				return r, nil, nil
 			}
 			if err != nil {
+				if reason, ok := storeport.ValidationMessage(err); name == "get_conversation_context" && ok && reason == "conversation_id is required" {
+					markAssessmentFailure(ctx, "conversation_id_missing")
+				}
 				r, _ := trainingErrorResult(deps, err)
 				return r, nil, nil
 			}

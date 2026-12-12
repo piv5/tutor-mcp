@@ -29,7 +29,7 @@ var tenantChecksumSpecs = []tenantChecksumSpec{
 	{"learning_badges"}, {"learning_badge_evidence"}, {"interactions"}, {"concept_states"},
 	{"assessment_attempts"}, {"assessment_reviews"}, {"assessment_adjudications"},
 	{"learning_events"}, {"learning_sessions"}, {"pedagogical_decisions"}, {"transfer_records"},
-	{"affect_states"}, {"calibration_records"}, {"domains"}, {"curriculum_versions"},
+	{"affect_states"}, {"calibration_records"}, {"domains"}, {"domain_phase_history"}, {"curriculum_versions"},
 	{"formation_modules"}, {"formation_concepts"}, {"concept_prerequisites"},
 	{"formation_trainers"}, {"cohort_trainers"}, {"formation_admissions"}, {"enrollment_migrations"},
 	{"tenant_memberships"}, {"cohorts"}, {"enrollments"}, {"formation_versions"}, {"formations"},

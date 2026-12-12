@@ -527,3 +527,35 @@ journalctl --user -u tutor-mcp-backup --since "today"
 go build -o tutor-mcp .
 systemctl --user restart tutor-mcp
 ```
+
+## Course model replay
+
+Call `get_decision_replay_summary` as the learner with `domain_id` and
+`preview_course: true`. The read-only response includes changes to BKT
+and FSRS state, the algorithm version and a plan digest. Replay uses
+the recorded phase and curriculum histories and the active assessment
+policy. The phase journal starts with courses created after the migration.
+Purged observations and incomplete or contradictory evidence block replay.
+
+Use the same application build for preview and maintenance. Run the operator
+command against the migrated database with the intended tenant, learner,
+user, membership and course IDs.
+
+```sh
+go run ./cmd/tutor-replay -sqlite ./tutor.db \
+  -tenant TENANT -learner LEARNER -user USER -membership MEMBERSHIP \
+  -domain DOMAIN -action apply -plan PLAN_DIGEST
+```
+
+After migrating an institution database, refresh the grants with
+`deploy/postgres-roles.sql` as the database owner. For the replay command
+on PostgreSQL, supply `DATABASE_URL` and omit `-sqlite`. PostgreSQL takes write-blocking table locks for the duration of apply and rollback.
+The lock request fails immediately if a concurrent transaction holds a
+conflicting lock. Schedule maintenance for a quiet period.
+
+A successful apply saves the previous model values in the same transaction.
+Use `-action rollback` with that apply's digest while the checkpoint is
+current. New evidence or changed model rows invalidate rollback. Before
+changing an algorithm, bump the replay model version with the policy code
+and generate fresh plans for the affected courses. Use a database backup
+for recovery beyond the last replay checkpoint.
