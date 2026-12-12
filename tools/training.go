@@ -248,6 +248,7 @@ func registerTrainingTools(server *mcp.Server, deps *Deps) {
 			}
 			if bound := storeport.ConversationID(ctx); bound != "" && (name == "get_conversation_context" || name == "select_conversation_training") {
 				if in.ConversationID != "" && in.ConversationID != bound {
+					markAssessmentFailure(ctx, "conversation_mismatch")
 					r, _ := errorResult("conversation does not match this MCP session")
 					return r, nil, nil
 				}
@@ -269,6 +270,9 @@ func registerTrainingTools(server *mcp.Server, deps *Deps) {
 				return r, nil, nil
 			}
 			if err != nil {
+				if reason, ok := storeport.ValidationMessage(err); name == "get_conversation_context" && ok && reason == "conversation_id is required" {
+					markAssessmentFailure(ctx, "conversation_id_missing")
+				}
 				r, _ := trainingErrorResult(deps, err)
 				return r, nil, nil
 			}

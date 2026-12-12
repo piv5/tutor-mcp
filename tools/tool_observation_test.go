@@ -216,6 +216,40 @@ func TestToolObservationIncludesTransactionAndFinalCommitResult(t *testing.T) {
 	}
 }
 
+func TestAssessmentDiagnosticsDoNotReportAnItemOnCommitFailure(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	principal := models.LegacyPrincipal("L_owner")
+	ctx, err := auth.WithPrincipal(observability.WithRequestID(t.Context()), principal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tool = "submit_assessment_attempt"
+	attemptID, err := generateAssessmentID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := &Deps{Store: &observedTransactionStore{commitErr: errors.New("private commit failure")}}
+	handler := toolCallObservationMiddleware(map[string]struct{}{tool: {}}, logger)(toolTenantTransactionMiddleware(deps)(func(context.Context, string, mcp.Request) (mcp.Result, error) {
+		return jsonResult(map[string]any{"attempt_id": attemptID, "item_committed": true, "item_number": 1})
+	}))
+	result, err := handler(ctx, "tools/call", idempotencyToolRequest(t, tool, "private-key", map[string]any{"attempt_id": attemptID, "item_id": "private-item"}))
+	if err != nil || !result.(*mcp.CallToolResult).IsError {
+		t.Fatalf("expected commit failure, got %v, %v", result, err)
+	}
+	log := logs.String()
+	for _, field := range []string{`"outcome":"failed"`, `"failure_code":"persistence_failed"`, `"item_id_provided":true`, observability.RequestID(ctx)} {
+		if !strings.Contains(log, field) {
+			t.Errorf("missing %s in %s", field, log)
+		}
+	}
+	for _, withheld := range []string{"assessment_action", "assessment_ref", "item_number", attemptID, "private-item", "private-key", "private commit failure"} {
+		if strings.Contains(log, withheld) {
+			t.Errorf("completion log included %q", withheld)
+		}
+	}
+}
+
 type observationReplayStore struct {
 	storeport.Store
 	writes int

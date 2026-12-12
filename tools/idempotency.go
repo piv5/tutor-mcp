@@ -114,6 +114,7 @@ func idempotencyMiddleware(deps *Deps) mcp.Middleware {
 				ctx, learnerID, call.Params.Name, key, requestHash, time.Now().UTC())
 			switch {
 			case errors.Is(err, storeport.ErrIdempotencyKeyConflict):
+				markAssessmentFailure(ctx, "idempotency_conflict")
 				result, _ := errorResult("idempotency_key was already used with different arguments")
 				return result, nil
 			case errors.Is(err, storeport.ErrIdempotencyInProgress):

@@ -35,6 +35,7 @@ type PrepareAssessmentAttemptParams struct {
 	Observable      string          `json:"observable" jsonschema:"observable learning outcome assessed by this task"`
 	TaskText        string          `json:"task_text,omitempty" jsonschema:"exact learner-facing task; task_content_hash may be used instead for sensitive artefacts"`
 	TaskContentHash string          `json:"task_content_hash,omitempty" jsonschema:"optional lowercase SHA-256 hex digest of the exact task"`
+	ItemIDs         []string        `json:"item_ids,omitempty" jsonschema:"ordered stable item IDs for a multi-item attempt, frozen before the first answer"`
 	Rubric          json.RawMessage `json:"rubric" jsonschema:"rubric frozen before the learner response"`
 }
 
@@ -49,6 +50,8 @@ var prepareAssessmentRubricExample = map[string]any{
 
 type SubmitAssessmentAttemptParams struct {
 	IdempotentMutationParams
+	ItemID              string `json:"item_id,omitempty" jsonschema:"commit only this frozen item before advancing; omit to submit a single response"`
+	FinalizeItems       bool   `json:"finalize_items,omitempty" jsonschema:"submit the completed saved item responses without supplying replacement text"`
 	AttemptID           string `json:"attempt_id" jsonschema:"prepared assessment attempt ID"`
 	LearnerResponse     string `json:"learner_response,omitempty" jsonschema:"exact learner response; response_content_hash may be used instead for sensitive or external artefacts"`
 	ResponseContentHash string `json:"response_content_hash,omitempty" jsonschema:"optional lowercase SHA-256 hex digest of the exact learner response"`
@@ -62,7 +65,7 @@ type CancelAssessmentAttemptParams struct {
 func registerPrepareAssessmentAttempt(server *mcp.Server, deps *Deps) {
 	addTool(server, deps, &mcp.Tool{
 		Name:        "prepare_assessment_attempt",
-		Description: "Freeze an assessment task and passing rubric before showing it to the learner. rubric is an object: criteria:[{id,description,max_score,anchors?:[{score,description}]}], passing_score and optional answer_key. Returns attempt_id; submit_assessment_attempt must be called only after the learner has committed a response.",
+		Description: "Freeze an assessment task and passing rubric before showing it to the learner. rubric is an object: criteria:[{id,description,max_score,anchors?:[{score,description}]}], passing_score and optional answer_key. For a multi-item task, include item_ids in presentation order. Returns attempt_id; submit_assessment_attempt must be called only after the learner has committed a response.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, params PrepareAssessmentAttemptParams) (*mcp.CallToolResult, any, error) {
 		learnerID, err := getLearnerID(ctx)
 		if err != nil {
@@ -88,6 +91,10 @@ func registerPrepareAssessmentAttempt(server *mcp.Server, deps *Deps) {
 				r, _ := errorResult(err.Error())
 				return r, nil, nil
 			}
+		}
+		if err := assessment.ValidateAttemptItemIDs(params.ItemIDs); err != nil {
+			r, _ := errorResult(err.Error())
+			return r, nil, nil
 		}
 		if strings.TrimSpace(params.Concept) == "" || strings.TrimSpace(params.Observable) == "" {
 			r, _ := errorResult("concept and observable are required")
@@ -191,6 +198,7 @@ func registerPrepareAssessmentAttempt(server *mcp.Server, deps *Deps) {
 			TaskText:        params.TaskText,
 			TaskContentHash: taskHash,
 			RubricJSON:      rubricJSON,
+			ItemIDs:         params.ItemIDs,
 			PassingScore:    passingScore,
 			Status:          models.AssessmentAttemptPrepared,
 			CreatedAt:       now,
@@ -208,7 +216,7 @@ func registerPrepareAssessmentAttempt(server *mcp.Server, deps *Deps) {
 			r, _ := safeErrorResult(deps.Logger, "failed to prepare assessment attempt", err)
 			return r, nil, nil
 		}
-		r, _ := jsonResult(map[string]any{
+		receipt := map[string]any{
 			"attempt_id":              attempt.ID,
 			"status":                  attempt.Status,
 			"domain_id":               attempt.DomainID,
@@ -225,7 +233,11 @@ func registerPrepareAssessmentAttempt(server *mcp.Server, deps *Deps) {
 			"rubric":                  rubric,
 			"rubric_warnings":         warnings,
 			"passing_score":           attempt.PassingScore,
-		})
+		}
+		if len(attempt.ItemIDs) != 0 {
+			receipt["item_ids"], receipt["next_item_id"] = attempt.ItemIDs, attempt.ItemIDs[0]
+		}
+		r, _ := jsonResult(receipt)
 		return r, nil, nil
 	})
 }
@@ -233,7 +245,7 @@ func registerPrepareAssessmentAttempt(server *mcp.Server, deps *Deps) {
 func registerSubmitAssessmentAttempt(server *mcp.Server, deps *Deps) {
 	addTool(server, deps, &mcp.Tool{
 		Name:        "submit_assessment_attempt",
-		Description: "Persist the learner's committed response (or its integrity hash) against a previously frozen assessment attempt. The task and rubric cannot change at this stage.",
+		Description: "Persist the learner's committed response or content hash against a frozen assessment. For multiple items, supply item_id and wait for confirmation before proceeding. After all items are committed, use finalize_items with no replacement response.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, params SubmitAssessmentAttemptParams) (*mcp.CallToolResult, any, error) {
 		learnerID, err := getLearnerID(ctx)
 		if err != nil {
@@ -252,10 +264,23 @@ func registerSubmitAssessmentAttempt(server *mcp.Server, deps *Deps) {
 			r, _ := errorResult(err.Error())
 			return r, nil, nil
 		}
-		responseHash, err := canonicalContentHash(params.LearnerResponse, params.ResponseContentHash)
-		if err != nil {
+		if err := validateString("item_id", params.ItemID, 64); err != nil {
 			r, _ := errorResult(err.Error())
 			return r, nil, nil
+		}
+		var responseHash string
+		if params.FinalizeItems {
+			if params.ItemID != "" || params.LearnerResponse != "" || params.ResponseContentHash != "" {
+				markAssessmentFailure(ctx, "invalid_finalization_arguments")
+				r, _ := errorResult("finalize_items accepts only the attempt ID and idempotency key")
+				return r, nil, nil
+			}
+		} else {
+			responseHash, err = canonicalContentHash(params.LearnerResponse, params.ResponseContentHash)
+			if err != nil {
+				r, _ := errorResult(err.Error())
+				return r, nil, nil
+			}
 		}
 		if storeport.ConversationID(ctx) != "" {
 			attempt, err := deps.Store.GetAssessmentAttempt(ctx, learnerID, params.AttemptID)
@@ -268,9 +293,46 @@ func registerSubmitAssessmentAttempt(server *mcp.Server, deps *Deps) {
 				return r, nil, nil
 			}
 		}
+		if params.ItemID != "" {
+			items, ok := deps.Store.(storeport.AssessmentItemStore)
+			if !ok {
+				r, _ := errorResult("assessment item storage unavailable")
+				return r, nil, nil
+			}
+			item := models.AssessmentItemResponse{ItemID: params.ItemID, ResponseText: params.LearnerResponse, ResponseHash: responseHash}
+			saved, err := items.SaveAssessmentItem(ctx, learnerTenantScope(ctx, learnerID), params.AttemptID, item)
+			if err != nil {
+				markAssessmentValidationFailure(ctx, err)
+				if message, ok := storeport.ValidationMessage(err); ok {
+					r, _ := errorResult(message)
+					return r, nil, nil
+				}
+				r, _ := safeErrorResult(deps.Logger, "assessment item cannot be submitted", err)
+				return r, nil, nil
+			}
+			r, _ := jsonResult(map[string]any{
+				"attempt_id": params.AttemptID, "item_id": params.ItemID, "item_committed": true, "status": models.AssessmentAttemptPrepared,
+				"response_content_hash": responseHash, "next_item_id": saved.NextItemID, "ready_to_finalize": saved.NextItemID == "",
+				"item_number": saved.ItemNumber, "next_item_number": saved.NextItemNumber, "item_already_committed": saved.Repeated,
+			})
+			return r, nil, nil
+		}
 		if err := deps.Store.SubmitAssessmentAttempt(ctx, learnerID, params.AttemptID, params.LearnerResponse, responseHash, time.Now().UTC()); err != nil {
+			markAssessmentValidationFailure(ctx, err)
+			if message, ok := storeport.ValidationMessage(err); ok {
+				r, _ := errorResult(message)
+				return r, nil, nil
+			}
 			r, _ := safeErrorResult(deps.Logger, "assessment attempt cannot be submitted", err)
 			return r, nil, nil
+		}
+		if params.FinalizeItems {
+			attempt, err := deps.Store.GetAssessmentAttempt(ctx, learnerID, params.AttemptID)
+			if err != nil {
+				r, _ := safeErrorResult(deps.Logger, "failed to read submitted assessment", err)
+				return r, nil, nil
+			}
+			responseHash = attempt.ResponseContentHash
 		}
 		r, _ := jsonResult(map[string]any{
 			"attempt_id":            params.AttemptID,

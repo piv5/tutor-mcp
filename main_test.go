@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -23,6 +24,7 @@ import (
 
 	"tutor-mcp/auth"
 	"tutor-mcp/db"
+	"tutor-mcp/models"
 	tutortools "tutor-mcp/tools"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -985,6 +987,89 @@ func TestStreamableHTTPClientCompletesTutoringLoop(t *testing.T) {
 	if state.Reps != 1 || state.PMastery <= 0.1 {
 		t.Fatalf("pedagogical evidence was not applied: reps=%d mastery=%v", state.Reps, state.PMastery)
 	}
+
+	t.Run("resume assessment after reconnect", func(t *testing.T) {
+		call := func(name string, args map[string]any, wantError bool) string {
+			t.Helper()
+			result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+			if err != nil || result.IsError != wantError {
+				t.Fatalf("%s: result=%q err=%v", name, callToolText(result), err)
+			}
+			return callToolText(result)
+		}
+		reconnect := func() {
+			t.Helper()
+			if err := session.Close(); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			session, err = client.Connect(ctx, &mcp.StreamableClientTransport{
+				Endpoint: httpServer.URL + "/mcp", HTTPClient: httpClient,
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		const task = "Give an equivalent fraction for one half."
+		const response = "Two fourths."
+		const activityType = "DIAGNOSTIC_ASSESSMENT"
+		prepared := call("prepare_assessment_attempt", map[string]any{
+			"domain_id": domain.ID, "concept": "fractions", "activity_type": activityType,
+			"observable": "Equivalent fraction", "task_text": task,
+			"rubric": json.RawMessage(`{"criteria":[{"id":"correct","description":"Names an equivalent fraction","max_score":1}],"passing_score":1}`),
+		}, false)
+		var receipt struct {
+			AttemptID string `json:"attempt_id"`
+			SessionID string `json:"session_id"`
+		}
+		if err := json.Unmarshal([]byte(prepared), &receipt); err != nil || receipt.AttemptID == "" || receipt.SessionID == "" {
+			t.Fatalf("invalid preparation receipt: %v", err)
+		}
+
+		readAttempt := func() *models.PedagogicalTurnAttempt {
+			t.Helper()
+			var turn models.PedagogicalTurn
+			data := call("prepare_pedagogical_turn", map[string]any{"domain_id": domain.ID}, false)
+			if err := json.Unmarshal([]byte(data), &turn); err != nil || turn.Attempt == nil || turn.Attempt.ID != receipt.AttemptID || turn.Attempt.TaskText != task || turn.Provenance.ModelUpdated {
+				t.Fatalf("attempt not recovered intact: %v", err)
+			}
+			return turn.Attempt
+		}
+		assertPendingBlocksActivity := func(key string) {
+			t.Helper()
+			msg := call("prepare_pedagogical_turn", map[string]any{
+				"mode": "activity", "domain_id": domain.ID, "attempt_id": receipt.AttemptID, "idempotency_key": key,
+			}, true)
+			if !strings.Contains(msg, "resolved before requesting another activity") {
+				t.Fatalf("expected a pending-assessment error, got %q", msg)
+			}
+		}
+
+		reconnect()
+		first := readAttempt()
+		assertPendingBlocksActivity("do-not-bypass")
+		call("submit_assessment_attempt", map[string]any{"attempt_id": receipt.AttemptID, "learner_response": response, "idempotency_key": "submit-recovered"}, false)
+		reconnect()
+		recovered := readAttempt()
+		if recovered.Status != models.AssessmentAttemptSubmitted || recovered.ResponseText != response || !bytes.Equal(first.Rubric, recovered.Rubric) {
+			t.Fatal("committed response or frozen rubric changed on reconnect")
+		}
+		assertPendingBlocksActivity("do-not-bypass-submitted")
+		evaluation := map[string]any{
+			"attempt_id": receipt.AttemptID, "session_id": receipt.SessionID, "domain_id": domain.ID,
+			"concept": "fractions", "activity_type": activityType, "success": true, "response_time_seconds": 4.0, "confidence": 0.9,
+			"evaluation_method": "host_llm", "evaluator_id": "host-test", "idempotency_key": "grade-recovered",
+			"rubric_score": json.RawMessage(`{"criteria_scores":[{"id":"correct","score":1,"evidence":"Two fourths equals one half."}]}`),
+		}
+		call("record_interaction", evaluation, false)
+		reconnect()
+		call("record_interaction", evaluation, false)
+		rows, err := store.GetRecentInteractionsByDomain(ctx, learner.ID, domain.ID, 10)
+		if err != nil || len(rows) != 2 || rows[0].AssessmentAttemptID != receipt.AttemptID {
+			t.Fatalf("expected one graded observation in addition to the initial practice: %v, %d rows", err, len(rows))
+		}
+	})
 }
 
 func TestStatelessMCPProtocolsWorkAcrossIndependentRoundRobinNodes(t *testing.T) {

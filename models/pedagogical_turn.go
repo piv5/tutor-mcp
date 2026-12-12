@@ -103,6 +103,7 @@ type PedagogicalTurnAttempt struct {
 	ResponseText      string                  `json:"response_text,omitempty"`
 	ResponseHash      string                  `json:"response_content_hash,omitempty"`
 	SubmittedAt       *time.Time              `json:"submitted_at,omitempty"`
+	Items             *AssessmentItemProgress `json:"item_progress,omitempty"`
 }
 
 type PedagogicalTurnProvenance struct {

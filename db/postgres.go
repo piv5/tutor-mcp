@@ -1696,6 +1696,7 @@ END $$;`,
 	{Version: "postgres_0081_drop_pending_signups", Body: dropPendingSignupsMigration},
 	{Version: "postgres_0082_drop_membership_mfa_and_invitations", Body: postgresDropMembershipMFAAndInvitationsMigration},
 	{Version: "postgres_0083_credential_route_purge", Body: postgresCredentialRoutePurgeMigration},
+	{Version: "postgres_0086_assessment_items", Body: postgresAssessmentItemsMigration},
 }
 
 // OpenPostgres opens a PostgreSQL-backed *sql.DB via the pgx database/sql

@@ -932,6 +932,7 @@ func toolTenantTransactionMiddleware(deps *Deps) mcp.Middleware {
 					deps.Logger.Error("tenant tool transaction failed", append(diagnosticErrorAttrs(err), "tool", toolNameFromRequest(req))...)
 				}
 				failure, _ := errorResult("tenant-scoped persistence failed")
+				markAssessmentFailure(ctx, "persistence_failed")
 				return failure, nil
 			}
 			return result, nil
