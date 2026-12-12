@@ -150,6 +150,7 @@ func toolReadOnlyHint(name string) bool {
 }
 
 var writeTools = map[string]bool{
+	completeAssessmentTurnTool:        true,
 	"publish_formation_to_catalog":    true,
 	"join_formation":                  true,
 	"leave_formation":                 true,
@@ -186,6 +187,7 @@ var writeTools = map[string]bool{
 // destructive conservatively so hosts can put an approval boundary around
 // overwrites, lifecycle transitions, and deletions.
 var additiveWriteTools = map[string]bool{
+	completeAssessmentTurnTool:   true,
 	"prepare_pedagogical_turn":   true,
 	"draft_formation":            true,
 	"start_learning_session":     true,
@@ -205,6 +207,7 @@ var additiveWriteTools = map[string]bool{
 // external webhook destination, even when the network dispatch itself happens
 // asynchronously in the scheduler.
 var openWorldTools = map[string]bool{
+	completeAssessmentTurnTool: true,
 	"prepare_pedagogical_turn": true,
 	"queue_webhook_message":    true,
 }
@@ -212,6 +215,9 @@ var openWorldTools = map[string]bool{
 func boolHint(v bool) *bool { return &v }
 
 func requiredOAuthScopesForTool(name string) ([]string, bool) {
+	if name == completeAssessmentTurnTool {
+		return []string{models.OAuthScopeLearnerRead, models.OAuthScopeLearnerWrite}, true
+	}
 	if name == "prepare_pedagogical_turn" {
 		// Discovery advertises the minimum capability. Activity-mode requests
 		// additionally require write at both HTTP and MCP invocation boundaries.
@@ -809,6 +815,7 @@ func RegisterTools(server *mcp.Server, deps *Deps) {
 	registerRecordLearningEvent(server, deps)
 	registerPrepareAssessmentAttempt(server, deps)
 	registerSubmitAssessmentAttempt(server, deps)
+	registerCompleteAssessmentTurn(server, deps)
 	registerCancelAssessmentAttempt(server, deps)
 	registerCheckMastery(server, deps)
 	registerGetLearnerState(server, deps)

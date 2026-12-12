@@ -49,6 +49,7 @@ func TestRegisterTools_Smoke(t *testing.T) {
 		"record_learning_event",
 		"prepare_assessment_attempt",
 		"submit_assessment_attempt",
+		completeAssessmentTurnTool,
 		"cancel_assessment_attempt",
 		"check_mastery",
 		"get_learner_state",
@@ -229,8 +230,8 @@ func TestRegisterTools_LegacyRolloutAdvertisesOnlyBundle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(listed.Tools) != 41+len(trainingTools) {
-		t.Fatalf("listed tools=%d, want %d", len(listed.Tools), 41+len(trainingTools))
+	if len(listed.Tools) != 42+len(trainingTools) {
+		t.Fatalf("listed tools=%d, want %d", len(listed.Tools), 42+len(trainingTools))
 	}
 	for _, tool := range listed.Tools {
 		encoded, err := json.Marshal(tool.Meta["securitySchemes"])
