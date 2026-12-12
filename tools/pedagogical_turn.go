@@ -48,7 +48,7 @@ const preparePedagogicalTurnDescription = "Main tool of the learning loop: prepa
 	"Pass an idempotency_key so a retried activity call replays the same decision. " +
 	"Without a conversation, the domain comes from domain_id, domain_name or the last active domain; needs_domain_setup=true means the learner has no domain yet. " +
 	"Bound native conversations select trainings with training_id or an exact training_name; ambiguous names return needs_selection with bounded choices - never guess or enroll implicitly. " +
-	"presentation distinguishes instruction, assessment and guidance. Freeze an assessment with prepare_assessment_attempt before display, submit the actual answer, then record_interaction. " +
+	"presentation distinguishes instruction, assessment and guidance. Freeze an assessment with prepare_assessment_attempt before display, then save the committed answer and rubric scores with complete_assessment_turn. " +
 	"When pedagogical_contract.reasoning_request is present, write a 2-3 sentence interpretation_brief (a hypothesis about the learner's state from the supplied traces, without inventing facts) before generating the activity and pass it to record_interaction."
 
 func normalizePedagogicalTurnMode(mode string) (string, error) {

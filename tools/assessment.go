@@ -234,7 +234,11 @@ func registerSubmitAssessmentAttempt(server *mcp.Server, deps *Deps) {
 	addTool(server, deps, &mcp.Tool{
 		Name:        "submit_assessment_attempt",
 		Description: "Persist the learner's committed response (or its integrity hash) against a previously frozen assessment attempt. The task and rubric cannot change at this stage.",
-	}, func(ctx context.Context, req *mcp.CallToolRequest, params SubmitAssessmentAttemptParams) (*mcp.CallToolResult, any, error) {
+	}, submitAssessmentAttemptHandler(deps))
+}
+
+func submitAssessmentAttemptHandler(deps *Deps) mcp.ToolHandlerFor[SubmitAssessmentAttemptParams, any] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, params SubmitAssessmentAttemptParams) (*mcp.CallToolResult, any, error) {
 		learnerID, err := getLearnerID(ctx)
 		if err != nil {
 			logAuthFailure(deps, "submit_assessment_attempt", err)
@@ -279,7 +283,7 @@ func registerSubmitAssessmentAttempt(server *mcp.Server, deps *Deps) {
 			"next_action":           "evaluate the frozen rubric, then call record_interaction with this attempt_id",
 		})
 		return r, nil, nil
-	})
+	}
 }
 
 func registerCancelAssessmentAttempt(server *mcp.Server, deps *Deps) {

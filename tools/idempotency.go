@@ -40,6 +40,7 @@ var validIdempotencyKey = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}
 // metadata, while every tool here can otherwise duplicate a durable side
 // effect when an MCP transport retries after an ambiguous disconnect.
 var idempotentWriteTools = map[string]bool{
+	completeAssessmentTurnTool:        true,
 	"commit_memory_maintenance":       true,
 	"prepare_pedagogical_turn":        true, // activity mode only; context never reserves a key; opens/touches a session and may enqueue a mirror
 	"start_learning_session":          true,
